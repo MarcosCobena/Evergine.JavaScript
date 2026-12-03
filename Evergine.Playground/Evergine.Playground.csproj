@@ -10,10 +10,10 @@
 		That is what lets the whole bridge be tested on the desktop without a page.
 	-->
 	<ItemGroup>
-		<PackageReference Include="Evergine.Common" Version="$(EvergineVersion)" />
-		<PackageReference Include="Evergine.Components" Version="$(EvergineVersion)" />
-		<PackageReference Include="Evergine.Framework" Version="$(EvergineVersion)" />
-		<PackageReference Include="Evergine.Mathematics" Version="$(EvergineVersion)" />
+		<PackageReference Include="Evergine.Common" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Components" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Framework" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Mathematics" Version="2026.11.12.445" />
 	</ItemGroup>
 
 </Project>

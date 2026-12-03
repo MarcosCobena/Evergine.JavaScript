@@ -44,14 +44,11 @@ dotnet test
 
 ## Open it in Evergine Studio
 
-Open `Evergine.Playground.weproj` from the Evergine Launcher with the Studio version that matches `EvergineVersion`. Studio builds and runs `Evergine.Playground.Windows`.
+Open `Evergine.Playground.weproj` from the Evergine Launcher with the Studio version that matches the project's Evergine version. Studio builds and runs `Evergine.Playground.Windows`.
 
 ## Update Evergine
 
-The Evergine version lives in two places that must match:
-
-- `EvergineVersion` in `Directory.Build.props`, for the NuGet packages.
-- `Version` of `Evergine.Core` in `Evergine.Playground.weproj`, for the content tooling.
+Every Evergine package reference and `Evergine.Core` in `Evergine.Playground.weproj` carry the same version, written out in full: Evergine Studio reads the versions as written and offers to rewrite any it does not understand. Evergine Studio updates them all together; by hand, replace the version everywhere at once.
 
 ## License
 
