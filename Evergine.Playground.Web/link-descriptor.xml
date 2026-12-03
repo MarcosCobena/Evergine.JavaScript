@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<linker>
+  <assembly fullname="Evergine.Playground.Web" />
+  <assembly fullname="Evergine.Playground.Bridge" preserve="all" />
+
+  <!-- Every type and member here can be named by a script, which the trimmer cannot see. -->
+  <assembly fullname="Evergine.Framework" preserve="all" />
+  <assembly fullname="Evergine.Components" preserve="all" />
+  <assembly fullname="Evergine.Common" preserve="all" />
+  <assembly fullname="Evergine.Mathematics" preserve="all" />
+</linker>

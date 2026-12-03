@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<OutputType>Exe</OutputType>
+		<RootNamespace>Evergine.Playground.Web</RootNamespace>
+		<AssemblyName>Evergine.Playground.Web</AssemblyName>
+		<DefineConstants>WASM</DefineConstants>
+		<WasmAllowUndefinedSymbols>True</WasmAllowUndefinedSymbols>
+		<ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<!--
+			The script reaches the engine by reflection, by type and member names the trimmer cannot see. A trimmed
+			build has to keep the whole of every assembly the script may name: link-descriptor.xml does that.
+		-->
+		<PublishTrimmed Condition="'$(Configuration)' == 'Debug'">false</PublishTrimmed>
+		<PublishTrimmed Condition="'$(Configuration)' == 'Release'">true</PublishTrimmed>
+		<BlazorEnableCompression Condition="'$(Configuration)' == 'Debug'">false</BlazorEnableCompression>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<EvergineProjectFilePath>$(MSBuildThisFileDirectory)..\Evergine.Playground.weproj</EvergineProjectFilePath>
+		<EvergineAssetContent>$(MSBuildThisFileDirectory)..\Content</EvergineAssetContent>
+		<EvergineProfileName>Web</EvergineProfileName>
+		<GenerateEvergineContent>False</GenerateEvergineContent>
+		<GenerateEvergineScenesCode>False</GenerateEvergineScenesCode>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<TrimmerRootDescriptor Include="link-descriptor.xml" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.13" />
+		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.13" PrivateAssets="all" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Evergine.OpenGL" Version="$(EvergineVersion)" />
+		<!-- Materials are built by the script, so the effect permutations they need are not known when the content is exported. -->
+		<PackageReference Include="Evergine.HLSLEverywhere" Version="$(EvergineVersion)" />
+		<PackageReference Include="Evergine.Targets" Version="$(EvergineVersion)" />
+		<PackageReference Include="Evergine.Targets.Web" Version="$(EvergineVersion)" />
+		<PackageReference Include="Evergine.Web" Version="$(EvergineVersion)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Evergine.Playground.Bridge\Evergine.Playground.Bridge.csproj" />
+	</ItemGroup>
+
+</Project>

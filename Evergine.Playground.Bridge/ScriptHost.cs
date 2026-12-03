@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Evergine.Common.Graphics;
+using Evergine.Components.Graphics3D;
+using Evergine.Framework;
+using Evergine.Mathematics;
+
+namespace Evergine.Playground
+{
+    /// <summary>
+    /// Everything a script can ask of the engine.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// There is no wrapper per engine type. A handful of operations (create, get, set, call, and their static
+    /// forms) reach the whole public API by reflection, so a script can use any component, including one added
+    /// to the engine tomorrow, with nothing written here for it.
+    /// </para>
+    /// <para>
+    /// Every operation takes and returns text. The answer is always <c>{ "ok": true, "value": ... }</c> or
+    /// <c>{ "ok": false, "error": "..." }</c>: a mistake in a script is reported to the script, never thrown
+    /// across the boundary, where a browser would swallow it.
+    /// </para>
+    /// </remarks>
+    public class ScriptHost
+    {
+        private readonly HandleRegistry registry = new HandleRegistry();
+        private readonly ScriptTypeResolver types;
+        private readonly ValueMarshaller marshaller;
+        private readonly MemberInvoker invoker;
+        private readonly IScriptCallbacks callbacks;
+        private readonly Action<Scene> navigate;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ScriptHost"/> class.
+        /// </summary>
+        /// <param name="callbacks">How the engine calls the script.</param>
+        /// <param name="navigate">How a new scene is put on screen.</param>
+        public ScriptHost(IScriptCallbacks callbacks, Action<Scene> navigate)
+            : this(callbacks, navigate, DefaultAssemblies)
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ScriptHost"/> class.
+        /// </summary>
+        /// <param name="callbacks">How the engine calls the script.</param>
+        /// <param name="navigate">How a new scene is put on screen.</param>
+        /// <param name="assemblies">The assemblies a script may use types from.</param>
+        public ScriptHost(IScriptCallbacks callbacks, Action<Scene> navigate, IEnumerable<Assembly> assemblies)
+        {
+            this.callbacks = callbacks;
+            this.navigate = navigate;
+            this.types = new ScriptTypeResolver(assemblies);
+            this.marshaller = new ValueMarshaller(this.registry, this.types);
+            this.invoker = new MemberInvoker(this.marshaller);
+        }
+
+        /// <summary>
+        /// Gets the assemblies a script may use types from by default.
+        /// </summary>
+        public static IEnumerable<Assembly> DefaultAssemblies => new[]
+        {
+            typeof(Entity).Assembly,
+            typeof(Spinner).Assembly,
+            typeof(Color).Assembly,
+            typeof(Vector3).Assembly,
+            typeof(ScriptBehavior).Assembly,
+        };
+
+        /// <summary>
+        /// Gets how many engine objects the script can currently refer to.
+        /// </summary>
+        public int HandleCount => this.registry.Count;
+
+        /// <summary>
+        /// Describes a type.
+        /// </summary>
+        /// <param name="typeName">A full or a short type name.</param>
+        /// <returns>The answer.</returns>
+        public string Describe(string typeName)
+        {
+            return Respond(() => this.invoker.Describe(this.types.Resolve(typeName)));
+        }
+
+        /// <summary>
+        /// Creates an object, as <c>new T(args) { init }</c> would.
+        /// </summary>
+        /// <param name="typeName">A full or a short type name.</param>
+        /// <param name="argsJson">The constructor arguments, as a JSON array.</param>
+        /// <param name="initJson">The members to set afterwards, as a JSON object, or nothing.</param>
+        /// <returns>The answer.</returns>
+        public string Create(string typeName, string argsJson, string initJson)
+        {
+            return Respond(() =>
+            {
+                Type type = this.types.Resolve(typeName);
+                object instance = this.invoker.Construct(type, ParseArray(argsJson));
+
+                foreach (KeyValuePair<string, JsonElement> member in ParseObject(initJson))
+                {
+                    this.invoker.SetValue(type, instance, member.Key, member.Value);
+                }
+
+                return this.marshaller.ToJson(instance);
+            });
+        }
+
+        /// <summary>
+        /// Creates the engine side of a behavior written in the script.
+        /// </summary>
+        /// <param name="scriptId">The number the script gave the behavior.</param>
+        /// <returns>The answer.</returns>
+        public string CreateBehavior(int scriptId)
+        {
+            return Respond(() => this.marshaller.ToJson(new ScriptBehavior(this.callbacks, scriptId)));
+        }
+
+        /// <summary>
+        /// Reads a member of an object.
+        /// </summary>
+        /// <param name="handle">The object.</param>
+        /// <param name="member">The member.</param>
+        /// <returns>The answer.</returns>
+        public string Get(int handle, string member)
+        {
+            return Respond(() =>
+            {
+                object target = this.registry.Get(handle);
+                return this.marshaller.ToJson(this.invoker.GetValue(target.GetType(), target, member));
+            });
+        }
+
+        /// <summary>
+        /// Writes a member of an object.
+        /// </summary>
+        /// <param name="handle">The object.</param>
+        /// <param name="member">The member.</param>
+        /// <param name="valueJson">The value, as JSON.</param>
+        /// <returns>The answer.</returns>
+        public string Set(int handle, string member, string valueJson)
+        {
+            return Respond(() =>
+            {
+                object target = this.registry.Get(handle);
+                this.invoker.SetValue(target.GetType(), target, member, ParseValue(valueJson));
+                return null;
+            });
+        }
+
+        /// <summary>
+        /// Calls a method of an object.
+        /// </summary>
+        /// <param name="handle">The object.</param>
+        /// <param name="method">The method.</param>
+        /// <param name="argsJson">The arguments, as a JSON array.</param>
+        /// <returns>The answer.</returns>
+        public string Call(int handle, string method, string argsJson)
+        {
+            return Respond(() =>
+            {
+                object target = this.registry.Get(handle);
+                return this.marshaller.ToJson(this.invoker.Invoke(target.GetType(), target, method, ParseArray(argsJson)));
+            });
+        }
+
+        /// <summary>
+        /// Reads a static member of a type.
+        /// </summary>
+        /// <param name="typeName">A full or a short type name.</param>
+        /// <param name="member">The member.</param>
+        /// <returns>The answer.</returns>
+        public string GetStatic(string typeName, string member)
+        {
+            return Respond(() => this.marshaller.ToJson(this.invoker.GetValue(this.types.Resolve(typeName), null, member)));
+        }
+
+        /// <summary>
+        /// Writes a static member of a type.
+        /// </summary>
+        /// <param name="typeName">A full or a short type name.</param>
+        /// <param name="member">The member.</param>
+        /// <param name="valueJson">The value, as JSON.</param>
+        /// <returns>The answer.</returns>
+        public string SetStatic(string typeName, string member, string valueJson)
+        {
+            return Respond(() =>
+            {
+                this.invoker.SetValue(this.types.Resolve(typeName), null, member, ParseValue(valueJson));
+                return null;
+            });
+        }
+
+        /// <summary>
+        /// Calls a static method of a type.
+        /// </summary>
+        /// <param name="typeName">A full or a short type name.</param>
+        /// <param name="method">The method.</param>
+        /// <param name="argsJson">The arguments, as a JSON array.</param>
+        /// <returns>The answer.</returns>
+        public string CallStatic(string typeName, string method, string argsJson)
+        {
+            return Respond(() => this.marshaller.ToJson(this.invoker.Invoke(this.types.Resolve(typeName), null, method, ParseArray(argsJson))));
+        }
+
+        /// <summary>
+        /// Forgets a handle the script no longer needs.
+        /// </summary>
+        /// <param name="handle">The handle.</param>
+        /// <returns>The answer.</returns>
+        public string Release(int handle)
+        {
+            return Respond(() =>
+            {
+                this.registry.Release(handle);
+                return null;
+            });
+        }
+
+        /// <summary>
+        /// Throws away everything the previous run of the script made and asks for a new, empty scene. The script
+        /// runs again when that scene is built, through <see cref="IScriptCallbacks.SceneCreated"/>.
+        /// </summary>
+        /// <returns>The answer.</returns>
+        public string Reset()
+        {
+            return Respond(() =>
+            {
+                this.registry.Clear();
+                this.navigate(new PlaygroundScene(scene => this.callbacks.SceneCreated(this.marshaller.ToJson(scene).ToJsonString())));
+                return null;
+            });
+        }
+
+        private static string Respond(Func<JsonNode> operation)
+        {
+            JsonNode value;
+
+            try
+            {
+                value = operation();
+            }
+            catch (Exception error)
+            {
+                string message = error is ScriptException ? error.Message : $"{error.GetType().Name}: {error.Message}";
+                return new JsonObject { ["ok"] = false, ["error"] = message }.ToJsonString();
+            }
+
+            return new JsonObject { ["ok"] = true, ["value"] = value }.ToJsonString();
+        }
+
+        private static JsonElement ParseValue(string json)
+        {
+            using JsonDocument document = JsonDocument.Parse(string.IsNullOrEmpty(json) ? "null" : json);
+            return document.RootElement.Clone();
+        }
+
+        private static IReadOnlyList<JsonElement> ParseArray(string json)
+        {
+            JsonElement root = ParseValue(json);
+
+            if (root.ValueKind == JsonValueKind.Null)
+            {
+                return Array.Empty<JsonElement>();
+            }
+
+            if (root.ValueKind != JsonValueKind.Array)
+            {
+                throw new ScriptException("The arguments have to be an array.");
+            }
+
+            return root.EnumerateArray().ToList();
+        }
+
+        private static IEnumerable<KeyValuePair<string, JsonElement>> ParseObject(string json)
+        {
+            JsonElement root = ParseValue(json);
+
+            if (root.ValueKind == JsonValueKind.Null)
+            {
+                return Enumerable.Empty<KeyValuePair<string, JsonElement>>();
+            }
+
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new ScriptException("An initializer has to be an object.");
+            }
+
+            return root.EnumerateObject().Select(property => new KeyValuePair<string, JsonElement>(property.Name, property.Value)).ToList();
+        }
+    }
+}

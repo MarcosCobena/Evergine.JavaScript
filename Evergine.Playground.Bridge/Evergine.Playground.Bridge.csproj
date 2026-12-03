@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<RootNamespace>Evergine.Playground</RootNamespace>
+		<AssemblyName>Evergine.Playground.Bridge</AssemblyName>
+	</PropertyGroup>
+
+	<!--
+		Everything the playground's JavaScript reaches goes through here, and nothing in here knows it is running in
+		a browser: the calls come in as names and JSON text, and the only way back to the script is IScriptCallbacks.
+		That is what lets the whole bridge be tested on the desktop without a page.
+	-->
+	<ItemGroup>
+		<PackageReference Include="Evergine.Common" Version="$(EvergineVersion)" />
+		<PackageReference Include="Evergine.Components" Version="$(EvergineVersion)" />
+		<PackageReference Include="Evergine.Framework" Version="$(EvergineVersion)" />
+		<PackageReference Include="Evergine.Mathematics" Version="$(EvergineVersion)" />
+	</ItemGroup>
+
+</Project>

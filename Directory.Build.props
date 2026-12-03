@@ -1,0 +1,9 @@
+<Project>
+
+	<PropertyGroup>
+		<!-- The public Evergine packages every project builds against. Keep it in step with Evergine.Playground.weproj. -->
+		<EvergineVersion>2026.11.12.445</EvergineVersion>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
+
+</Project>

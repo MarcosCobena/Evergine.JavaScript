@@ -1,0 +1,12 @@
+!Evergine.Assets.Exporters.FileMetaFile,Evergine.Assets
+Id: 43747328-a07f-4266-b805-109217078cc1
+DefaultProfile:
+  ExcludeAsset: false
+  Name: null
+  Platform: Undefined
+Profiles: {}
+Source:
+  Header:
+    Id: cec1a505-51a8-498d-ac89-a76d1aa90e51
+    IsCompressed: true
+  LastModified: 0001-01-01T00:00:00.0000000
