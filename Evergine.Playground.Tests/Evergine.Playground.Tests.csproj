@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Evergine.Playground.Bridge\Evergine.Playground.Bridge.csproj" />
+    <ProjectReference Include="..\Evergine.Playground\Evergine.Playground.csproj" />
   </ItemGroup>
 
 </Project>

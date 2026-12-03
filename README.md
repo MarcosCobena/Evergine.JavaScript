@@ -14,9 +14,12 @@ The script sees the engine's own types and members (in camelCase): every object 
 
 | Project | What it is |
 | --- | --- |
-| `Evergine.Playground.Bridge` | Everything the script reaches. It takes calls as names and JSON text and knows nothing about the browser, so it is tested on the desktop. |
-| `Evergine.Playground.Bridge.Tests` | xUnit tests of the bridge. |
+| `Evergine.Playground` | The bridge: everything the script reaches. It takes calls as names and JSON text and knows nothing about the browser, so it is tested on the desktop. |
+| `Evergine.Playground.Tests` | xUnit tests of the bridge. |
 | `Evergine.Playground.Web` | The Blazor WebAssembly app: the page, the editor, the examples and the doors from JavaScript into the bridge. |
+| `Evergine.Playground.Windows` | A DirectX 12 desktop launcher, so the project opens in Evergine Studio. It starts the application with no scene. |
+
+`EverginePlayground.slnx` holds everything but the Windows launcher; `Evergine.Playground.Windows.sln` is the solution Evergine Studio opens.
 
 It depends only on the public Evergine packages from nuget.org.
 
@@ -38,6 +41,10 @@ Then open http://localhost:5090.
 ```
 dotnet test
 ```
+
+## Open it in Evergine Studio
+
+Open `Evergine.Playground.weproj` from the Evergine Launcher with the Studio version that matches `EvergineVersion`. Studio builds and runs `Evergine.Playground.Windows`.
 
 ## Update Evergine
 

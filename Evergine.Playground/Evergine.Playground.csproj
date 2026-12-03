@@ -2,8 +2,6 @@
 
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
-		<RootNamespace>Evergine.Playground</RootNamespace>
-		<AssemblyName>Evergine.Playground.Bridge</AssemblyName>
 	</PropertyGroup>
 
 	<!--
