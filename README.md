@@ -19,7 +19,7 @@ The script sees the engine's own types and members (in camelCase): every object 
 | `Evergine.Playground.Web` | The Blazor WebAssembly app: the page, the editor, the examples and the doors from JavaScript into the bridge. |
 | `Evergine.Playground.Windows` | A DirectX 12 desktop launcher, so the project opens in Evergine Studio. It starts the application with no scene. |
 
-`EverginePlayground.slnx` holds everything but the Windows launcher; `Evergine.Playground.Windows.sln` is the solution Evergine Studio opens.
+As in the Evergine templates, there is one solution per profile, each with the library, the tests and that profile's project: `Evergine.Playground.Web.sln` and `Evergine.Playground.Windows.sln`, the one Evergine Studio opens.
 
 It depends only on the public Evergine packages from nuget.org.
 
@@ -39,7 +39,7 @@ Then open http://localhost:5090.
 ## Test it
 
 ```
-dotnet test
+dotnet test Evergine.Playground.Web.sln
 ```
 
 ## Open it in Evergine Studio

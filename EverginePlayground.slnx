@@ -1,5 +1,0 @@
-<Solution>
-  <Project Path="Evergine.Playground.Tests/Evergine.Playground.Tests.csproj" />
-  <Project Path="Evergine.Playground.Web/Evergine.Playground.Web.csproj" />
-  <Project Path="Evergine.Playground/Evergine.Playground.csproj" />
-</Solution>
