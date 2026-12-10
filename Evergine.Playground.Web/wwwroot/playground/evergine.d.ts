@@ -99,8 +99,8 @@ interface MeshRenderer extends Component { }
 interface CubeMesh extends Component { size: number; }
 interface SphereMesh extends Component { diameter: number; tessellation: number; }
 interface PlaneMesh extends Component { }
-interface CylinderMesh extends Component { }
-interface ConeMesh extends Component { }
+interface CylinderMesh extends Component { diameter: number; height: number; tessellation: number; }
+interface ConeMesh extends Component { diameter: number; height: number; tessellation: number; }
 interface CapsuleMesh extends Component { }
 interface TorusMesh extends Component { }
 interface TeapotMesh extends Component { }
@@ -134,11 +134,168 @@ interface AssetSceneManager extends EngineObject {
 interface SceneManagers extends EngineObject {
   readonly entityManager: EntityManager;
   readonly assetSceneManager: AssetSceneManager;
+  readonly physicsManager: PhysicsManager;
   findManager<T>(type: EngineType<T>): T;
 }
 
 interface Scene extends EngineObject {
   readonly managers: SceneManagers;
+}
+
+/** An engine event: `add` and `remove` stand for C#'s `+=` and `-=`. */
+interface EngineEvent<TListener extends (...args: any[]) => void> {
+  add(listener: TListener): void;
+  remove(listener: TListener): void;
+}
+
+/** What a method with out parameters returns: its result, and each out parameter by name. */
+type OutResult<TResult, TOut> = { result: TResult } & TOut;
+
+/** A collision category, from Cat1 (the default) to Cat32, or None. */
+type CollisionCategoryName = "None" | "Cat1" | "Cat2" | "Cat3" | "Cat4" | "Cat5" | "Cat6" | "Cat7" | "Cat8" | string;
+
+interface CollisionInfo {
+  readonly otherBody: PhysicsBody;
+  readonly otherEntity: Entity;
+  readonly thisCollider: Collider;
+  readonly otherCollider: Collider;
+  readonly point: Vector3;
+  readonly normal: Vector3;
+  readonly penetrationDepth: number;
+  readonly pointCount: number;
+}
+
+interface RayCastHit {
+  readonly body: PhysicsBody;
+  readonly entity: Entity;
+  readonly collider: Collider;
+  readonly point: Vector3;
+  readonly normal: Vector3;
+  readonly fraction: number;
+  readonly distance: number;
+}
+
+interface PhysicsBody extends Component {
+  friction: number;
+  restitution: number;
+  collisionCategory: CollisionCategoryName;
+  isSensor: boolean;
+  readonly isInWorld: boolean;
+  readonly collisionStarted: EngineEvent<(sender: PhysicsBody, info: CollisionInfo) => void>;
+  readonly collisionUpdated: EngineEvent<(sender: PhysicsBody, info: CollisionInfo) => void>;
+  readonly collisionEnded: EngineEvent<(sender: PhysicsBody, info: CollisionInfo) => void>;
+  teleport(position: Vector3, orientation: Quaternion): void;
+}
+
+interface StaticBody extends PhysicsBody { }
+
+interface RigidBody extends PhysicsBody {
+  mass: number;
+  isKinematic: boolean;
+  motionQuality: "Discrete" | "LinearCast" | string;
+  linearVelocity: Vector3;
+  angularVelocity: Vector3;
+  linearDamping: number;
+  angularDamping: number;
+  gravityFactor: number;
+  allowSleeping: boolean;
+  centerOfMassOffset: Vector3;
+  readonly isActive: boolean;
+  applyForce(force: Vector3, position?: Vector3): void;
+  applyTorque(torque: Vector3): void;
+  applyImpulse(impulse: Vector3, position?: Vector3): void;
+  applyAngularImpulse(impulse: Vector3): void;
+  moveTo(position: Vector3, orientation: Quaternion): void;
+  /** Call on every fixed step while the body is in the fluid; a buoyancy above one floats. */
+  applyBuoyancy(surfacePosition: Vector3, surfaceNormal: Vector3, buoyancy: number, linearDrag: number, angularDrag: number, fluidVelocity: Vector3, deltaTime: number): boolean;
+  wakeUp(): void;
+  sleep(): void;
+}
+
+interface Collider extends Component { offset: Vector3; density: number; readonly body: PhysicsBody; }
+interface BoxCollider extends Collider { size: Vector3; }
+interface SphereCollider extends Collider { radius: number; }
+interface CapsuleCollider extends Collider { radius: number; height: number; }
+interface CylinderCollider extends Collider { radius: number; height: number; }
+interface PlaneCollider extends Collider { normal: Vector3; distance: number; }
+/** A square grid of heights, row after row; the side must be a power of two. It collides but is not drawn. */
+interface HeightFieldCollider extends Collider { scale: Vector3; gridOrigin: Vector3; setHeights(heights: number[], sampleCount: number): void; }
+
+/** Goes on a child of a WheeledVehicleController's entity, where the wheel is mounted. */
+interface VehicleWheel extends Component {
+  radius: number;
+  width: number;
+  suspensionMinLength: number;
+  suspensionMaxLength: number;
+  suspensionPreloadLength: number;
+  maxSteerAngle: number;
+  maxBrakeTorque: number;
+  maxHandBrakeTorque: number;
+  updateEntityTransform: boolean;
+  readonly hasContact: boolean;
+}
+
+/** Turns the body on its entity into a car chassis, driven by the VehicleWheel components on its children. */
+interface WheeledVehicleController extends Component {
+  frontWheelLeft: number;
+  frontWheelRight: number;
+  rearWheelLeft: number;
+  rearWheelRight: number;
+  frontWheelDrive: boolean;
+  rearWheelDrive: boolean;
+  engineMaxTorque: number;
+  antiRollStiffness: number;
+  transmissionMode: "Auto" | "Manual" | string;
+  readonly engineRPM: number;
+  readonly currentGear: number;
+  readonly wheels: VehicleWheel[];
+  /** Call once per fixed step, from the physics manager's physicsStepStarting. */
+  setDriverInput(forward: number, right: number, brake: number, handBrake: number): void;
+}
+
+interface Constraint extends Component {
+  connectedEntity: Entity;
+  connectedBody: PhysicsBody;
+  anchor: Vector3;
+  connectedAnchor: Vector3;
+  autoConfigureConnectedAnchor: boolean;
+  collideConnected: boolean;
+  isBreakable: boolean;
+  breakForce: number;
+  breakTorque: number;
+  readonly isBroken: boolean;
+}
+
+interface HingeConstraint extends Constraint {
+  axis: Vector3;
+  minAngle: number;
+  maxAngle: number;
+  motorMode: "Off" | "Velocity" | "Position" | string;
+  targetAngularVelocity: number;
+  targetAngle: number;
+  maxMotorTorque: number;
+  readonly currentAngle: number;
+}
+
+interface DistanceConstraint extends Constraint { minDistance: number; maxDistance: number; readonly currentDistance: number; }
+interface PointConstraint extends Constraint { }
+interface FixedConstraint extends Constraint { }
+
+interface PhysicsManager extends EngineObject {
+  gravity: Vector3;
+  timeScale: number;
+  isSimulationEnabled: boolean;
+  fixedTimeStep: number;
+  readonly bodyCount: number;
+  readonly activeBodyCount: number;
+  debugFlags: string;
+  readonly physicsStepStarting: EngineEvent<(sender: PhysicsManager, seconds: number) => void>;
+  readonly physicsStepCompleted: EngineEvent<(sender: PhysicsManager, seconds: number) => void>;
+  rayCast(origin: Vector3, direction: Vector3, maxDistance: number): OutResult<boolean, { hit: RayCastHit }>;
+  sphereCast(radius: number, from: Vector3, direction: Vector3, maxDistance: number, filter: any): OutResult<boolean, { hit: RayCastHit }>;
+  setCollisionEnabled(a: CollisionCategoryName, b: CollisionCategoryName, enabled: boolean): void;
+  getCollisionEnabled(a: CollisionCategoryName, b: CollisionCategoryName): boolean;
+  wereBodiesInContact(a: PhysicsBody, b: PhysicsBody): boolean;
 }
 
 /** Per-frame logic written in JavaScript, like C#'s Behavior. */
@@ -189,6 +346,25 @@ declare const DefaultResourcesIDs: {
   [id: string]: string;
 };
 declare const MathHelper: { [member: string]: any };
+
+declare const PhysicsManager: EngineType<PhysicsManager>;
+declare const RigidBody: EngineType<RigidBody>;
+declare const StaticBody: EngineType<StaticBody>;
+declare const BoxCollider: EngineType<BoxCollider>;
+declare const SphereCollider: EngineType<SphereCollider>;
+declare const CapsuleCollider: EngineType<CapsuleCollider>;
+declare const CylinderCollider: EngineType<CylinderCollider>;
+declare const PlaneCollider: EngineType<PlaneCollider>;
+declare const HeightFieldCollider: EngineType<HeightFieldCollider>;
+declare const WheeledVehicleController: EngineType<WheeledVehicleController>;
+declare const VehicleWheel: EngineType<VehicleWheel>;
+declare const HingeConstraint: EngineType<HingeConstraint>;
+declare const DistanceConstraint: EngineType<DistanceConstraint>;
+declare const PointConstraint: EngineType<PointConstraint>;
+declare const FixedConstraint: EngineType<FixedConstraint>;
+declare const CollisionCategory: EngineType<any>;
+declare const MotionQuality: EngineType<any>;
+declare const MotorMode: EngineType<any>;
 
 /** The scene being built. */
 declare const scene: Scene;

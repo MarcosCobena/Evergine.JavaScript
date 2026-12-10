@@ -15,6 +15,7 @@
     { file: "materials-lights.js", name: "Materials and lights" },
     { file: "camera.js", name: "Moving the camera" },
     { file: "spawner.js", name: "Adding and removing entities" },
+    { file: "physics.js", name: "Physics" },
     { file: "stress.js", name: "Stress test" },
     { file: "text-3d.js", name: "Text in 3D" },
   ];

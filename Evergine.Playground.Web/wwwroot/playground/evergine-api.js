@@ -516,7 +516,8 @@
     "Effect", "RenderLayerDescription", "DefaultResourcesIDs", "MathHelper", "Font", "HorizontalAlignment", "Text3DMesh", "Text3DRenderer",
     "PhysicsManager", "RigidBody", "StaticBody", "BoxCollider", "SphereCollider", "CapsuleCollider",
     "CylinderCollider", "PlaneCollider", "HingeConstraint", "DistanceConstraint", "PointConstraint",
-    "FixedConstraint", "CollisionCategory", "MotionQuality", "MotorMode",
+    "FixedConstraint", "CollisionCategory", "MotionQuality", "MotorMode", "HeightFieldCollider",
+    "WheeledVehicleController", "VehicleWheel",
   ];
 
   const state = {
