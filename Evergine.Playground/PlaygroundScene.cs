@@ -4,6 +4,7 @@ using Evergine.Common.Graphics;
 using Evergine.Framework;
 using Evergine.Framework.Graphics;
 using Evergine.Framework.Managers;
+using Evergine.Framework.Physics;
 
 namespace Evergine.Playground
 {
@@ -22,6 +23,17 @@ namespace Evergine.Playground
         public PlaygroundScene(Action<PlaygroundScene> created)
         {
             this.created = created;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Bodies, colliders and constraints look for the physics manager when they are attached and do nothing
+        /// without one, so every scene gets it, whether or not the script uses physics.
+        /// </remarks>
+        public override void RegisterManagers()
+        {
+            base.RegisterManagers();
+            this.Managers.AddManager(new PhysicsManager());
         }
 
         /// <inheritdoc/>
