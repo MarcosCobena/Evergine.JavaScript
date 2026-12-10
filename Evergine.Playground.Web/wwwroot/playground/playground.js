@@ -15,6 +15,7 @@
     { file: "materials-lights.js", name: "Materials and lights" },
     { file: "camera.js", name: "Moving the camera" },
     { file: "spawner.js", name: "Adding and removing entities" },
+    { file: "stress.js", name: "Stress test" },
   ];
 
   const canvas = document.getElementById(CANVAS_ID);
