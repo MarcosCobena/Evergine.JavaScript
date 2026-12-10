@@ -16,6 +16,7 @@
     { file: "camera.js", name: "Moving the camera" },
     { file: "spawner.js", name: "Adding and removing entities" },
     { file: "stress.js", name: "Stress test" },
+    { file: "text-3d.js", name: "Text in 3D" },
   ];
 
   const canvas = document.getElementById(CANVAS_ID);

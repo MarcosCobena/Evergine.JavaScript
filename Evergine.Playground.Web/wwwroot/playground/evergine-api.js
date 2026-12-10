@@ -461,7 +461,7 @@
     "Entity", "Transform3D", "Camera3D", "FreeCamera3D", "DirectionalLight", "PointLight", "SpotLight",
     "MaterialComponent", "MeshRenderer", "CubeMesh", "SphereMesh", "PlaneMesh", "CylinderMesh", "ConeMesh",
     "CapsuleMesh", "TorusMesh", "TeapotMesh", "PyramidMesh", "Spinner", "StandardMaterial", "Material",
-    "Effect", "RenderLayerDescription", "DefaultResourcesIDs", "MathHelper",
+    "Effect", "RenderLayerDescription", "DefaultResourcesIDs", "MathHelper", "Font", "HorizontalAlignment", "Text3DMesh", "Text3DRenderer",
   ];
 
   const state = {
