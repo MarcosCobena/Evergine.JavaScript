@@ -28,6 +28,8 @@ namespace Evergine.Playground
     /// </remarks>
     public class ScriptHost
     {
+        private const string Done = "{\"ok\":true,\"value\":null}";
+
         private readonly HandleRegistry registry = new HandleRegistry();
         private readonly ScriptTypeResolver types;
         private readonly ValueMarshaller marshaller;
@@ -153,6 +155,44 @@ namespace Evergine.Playground
         }
 
         /// <summary>
+        /// Writes a number to a member of an object. The same as <see cref="Set"/>, without the JSON.
+        /// </summary>
+        /// <param name="handle">The object.</param>
+        /// <param name="member">The member.</param>
+        /// <param name="value">The value.</param>
+        /// <returns>The answer.</returns>
+        public string SetNumber(int handle, string member, double value)
+        {
+            return this.SetMember(handle, member, (type, info) => this.marshaller.ConvertNumber(value, type, info));
+        }
+
+        /// <summary>
+        /// Writes a boolean to a member of an object. The same as <see cref="Set"/>, without the JSON.
+        /// </summary>
+        /// <param name="handle">The object.</param>
+        /// <param name="member">The member.</param>
+        /// <param name="value">The value.</param>
+        /// <returns>The answer.</returns>
+        public string SetBoolean(int handle, string member, bool value)
+        {
+            return this.SetMember(handle, member, (type, info) => this.marshaller.ConvertBoolean(value, type, info));
+        }
+
+        /// <summary>
+        /// Writes a Vector2/3/4, Quaternion or Color to a member of an object. The same as <see cref="Set"/>,
+        /// without the JSON: these are what a behavior writes every frame.
+        /// </summary>
+        /// <param name="handle">The object.</param>
+        /// <param name="member">The member.</param>
+        /// <param name="structType">The full name of the struct.</param>
+        /// <param name="components">Its components: x, y, z, w or r, g, b, a.</param>
+        /// <returns>The answer.</returns>
+        public string SetStruct(int handle, string member, string structType, double[] components)
+        {
+            return this.SetMember(handle, member, (type, info) => this.marshaller.ConvertStruct(structType, components, type, info));
+        }
+
+        /// <summary>
         /// Calls a method of an object.
         /// </summary>
         /// <param name="handle">The object.</param>
@@ -236,6 +276,16 @@ namespace Evergine.Playground
             });
         }
 
+        private string SetMember(int handle, string member, Func<Type, MemberInfo, object> convert)
+        {
+            return Respond(() =>
+            {
+                object target = this.registry.Get(handle);
+                this.invoker.SetValue(target.GetType(), target, member, convert);
+                return null;
+            });
+        }
+
         private static string Respond(Func<JsonNode> operation)
         {
             JsonNode value;
@@ -250,7 +300,7 @@ namespace Evergine.Playground
                 return new JsonObject { ["ok"] = false, ["error"] = message }.ToJsonString();
             }
 
-            return new JsonObject { ["ok"] = true, ["value"] = value }.ToJsonString();
+            return value == null ? Done : new JsonObject { ["ok"] = true, ["value"] = value }.ToJsonString();
         }
 
         private static JsonElement ParseValue(string json)

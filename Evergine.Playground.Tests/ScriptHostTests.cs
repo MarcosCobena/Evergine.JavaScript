@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Evergine.Common.Graphics;
 using Evergine.Framework;
+using Evergine.Mathematics;
 using Xunit;
 
 namespace Evergine.Playground.Tests
@@ -175,6 +177,122 @@ namespace Evergine.Playground.Tests
         }
 
         [Fact]
+        public void Get_AMemberInAnotherCase_FindsTheSameMember()
+        {
+            int entity = Handle(this.host.Create("Entity", "[\"cube\"]", null));
+            this.host.Get(entity, "name");
+
+            JsonNode name = Value(this.host.Get(entity, "NAME"));
+
+            Assert.Equal("cube", (string)name);
+        }
+
+        [Fact]
+        public void Set_AValueOfTheWrongType_NamesTheMember()
+        {
+            int transform = Handle(this.host.Create("Transform3D", null, null));
+
+            JsonNode answer = JsonNode.Parse(this.host.Set(transform, "localScale", "\"big\""));
+
+            Assert.StartsWith("Transform3D.LocalScale expects Vector3", (string)answer["error"]);
+        }
+
+        [Fact]
+        public void SetStruct_AVector3_AssignsIt()
+        {
+            int transform = Handle(this.host.Create("Transform3D", null, null));
+
+            this.host.SetStruct(transform, "localScale", "Evergine.Mathematics.Vector3", new double[] { 4, 5, 6 });
+            JsonNode scale = Value(this.host.Get(transform, "localScale"));
+
+            Assert.Equal(6, (double)scale["v"]["z"]);
+        }
+
+        [Fact]
+        public void SetStruct_AStructOfTheWrongType_NamesTheMember()
+        {
+            int transform = Handle(this.host.Create("Transform3D", null, null));
+
+            JsonNode answer = JsonNode.Parse(this.host.SetStruct(transform, "localScale", "Evergine.Common.Graphics.Color", new double[] { 1, 2, 3, 4 }));
+
+            Assert.StartsWith("Transform3D.LocalScale expects Vector3", (string)answer["error"]);
+        }
+
+        [Fact]
+        public void SetStruct_AColorWithAFraction_ReportsAnError()
+        {
+            int camera = Handle(this.host.Create("Camera3D", null, null));
+
+            JsonNode answer = JsonNode.Parse(this.host.SetStruct(camera, "backgroundColor", "Evergine.Common.Graphics.Color", new double[] { 0.5, 0, 0, 255 }));
+
+            Assert.False((bool)answer["ok"]);
+        }
+
+        [Fact]
+        public void SetNumber_AssignsTheMember()
+        {
+            int camera = Handle(this.host.Create("Camera3D", null, null));
+
+            this.host.SetNumber(camera, "fieldOfView", 0.5);
+            JsonNode fieldOfView = Value(this.host.Get(camera, "fieldOfView"));
+
+            Assert.Equal(0.5, (double)fieldOfView);
+        }
+
+        [Fact]
+        public void SetNumber_ToAText_ReportsAnError()
+        {
+            int entity = Handle(this.host.Create("Entity", null, null));
+
+            JsonNode answer = JsonNode.Parse(this.host.SetNumber(entity, "name", 3));
+
+            Assert.StartsWith("Entity.Name expects String", (string)answer["error"]);
+        }
+
+        [Fact]
+        public void SetBoolean_AssignsTheMember()
+        {
+            int entity = Handle(this.host.Create("Entity", null, null));
+
+            this.host.SetBoolean(entity, "isEnabled", false);
+            JsonNode enabled = Value(this.host.Get(entity, "isEnabled"));
+
+            Assert.False((bool)enabled);
+        }
+
+        [Fact]
+        public void SetStatic_AVector4_AssignsEveryComponent()
+        {
+            this.host.SetStatic(typeof(Values).FullName, "corner", "{\"$s\":\"Evergine.Mathematics.Vector4\",\"v\":{\"x\":1,\"y\":2,\"z\":3,\"w\":4}}");
+
+            Assert.Equal(new Vector4(1, 2, 3, 4), Values.Corner);
+        }
+
+        [Fact]
+        public void SetStatic_AColor_AssignsEveryChannel()
+        {
+            this.host.SetStatic(typeof(Values).FullName, "tint", "{\"$s\":\"Evergine.Common.Graphics.Color\",\"v\":{\"r\":10,\"g\":20,\"b\":30,\"a\":40}}");
+
+            Assert.Equal(new Color(10, 20, 30, 40), Values.Tint);
+        }
+
+        [Fact]
+        public void SetStatic_AColorWithAFraction_ReportsAnError()
+        {
+            JsonNode answer = JsonNode.Parse(this.host.SetStatic(typeof(Values).FullName, "tint", "{\"$s\":\"Evergine.Common.Graphics.Color\",\"v\":{\"r\":0.5}}"));
+
+            Assert.False((bool)answer["ok"]);
+        }
+
+        [Fact]
+        public void SetStatic_AVectorWithAnUnknownField_ReportsAnError()
+        {
+            JsonNode answer = JsonNode.Parse(this.host.SetStatic(typeof(Values).FullName, "corner", "{\"$s\":\"Evergine.Mathematics.Vector4\",\"v\":{\"q\":1}}"));
+
+            Assert.Contains("no field called 'q'", (string)answer["error"]);
+        }
+
+        [Fact]
         public void Describe_Entity_ListsAddComponentAsAMethod()
         {
             JsonNode description = Value(this.host.Describe("Entity"));
@@ -230,6 +348,13 @@ namespace Evergine.Playground.Tests
             {
             }
         }
+    }
+
+    public static class Values
+    {
+        public static Vector4 Corner;
+
+        public static Color Tint;
     }
 
     public static class Overloads

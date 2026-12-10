@@ -26,7 +26,7 @@ It depends only on the public Evergine packages from nuget.org.
 ## Requirements
 
 - .NET SDK 10 (see `global.json`).
-- The `wasm-tools` workload: `dotnet workload install wasm-tools`.
+- The `wasm-tools` workload: `dotnet workload install wasm-tools`. Release builds are published with AOT compilation, which needs it and takes several minutes; `dotnet run` does not use AOT.
 
 ## Run it
 

@@ -1,7 +1,8 @@
 // The JavaScript face of Evergine. Every engine object a script touches is a Proxy over a handle held by the
 // C# side (ScriptHost); reading a property, writing one or calling a method becomes one synchronous call into
-// .NET. Nothing here knows about any particular component: the members of a type are asked for once
-// (Describe) and the proxy is built from that, so the whole public C# API is there, in camelCase.
+// .NET, through the methods Program exports with [JSExport]. Nothing here knows about any particular
+// component: the members of a type are asked for once (Describe) and the proxy is built from that, so the
+// whole public C# API is there, in camelCase.
 //
 // Structs are the exception. Vector2/3/4, Quaternion and Color live here as plain JavaScript classes with value
 // semantics, the same as in C#: reading transform.position gives a copy, and changing that copy changes
@@ -21,12 +22,34 @@
     }
   }
 
+  // What ScriptHost answers when an operation succeeds with nothing to return, which is most writes.
+  const DONE = '{"ok":true,"value":null}';
+
+  let bridge = null;
+
   function invoke(operation, ...args) {
-    const answer = JSON.parse(DotNet.invokeMethod(ASSEMBLY, "Playground:" + operation, ...args));
+    const text = bridge[operation](...args);
+    if (text === DONE) {
+      return null;
+    }
+    const answer = JSON.parse(text);
     if (!answer.ok) {
       throw new EvergineError(answer.error);
     }
     return answer.value;
+  }
+
+  // Numbers, booleans and the value types a behavior writes every frame skip JSON on both sides.
+  function setMember(handle, member, value) {
+    if (typeof value === "number") {
+      invoke("SetNumber", handle, member, value);
+    } else if (typeof value === "boolean") {
+      invoke("SetBoolean", handle, member, value);
+    } else if (value instanceof ValueType) {
+      invoke("SetStruct", handle, member, value.constructor.csType, Object.values(value.toFields()));
+    } else {
+      invoke("Set", handle, member, JSON.stringify(toWire(value)));
+    }
   }
 
   // ---------------------------------------------------------------------------------------------------------
@@ -319,7 +342,7 @@
         if (!member || member.kind !== "p") {
           throw new EvergineError(`${description.shortName} has no property called '${key}'.`);
         }
-        invoke("Set", handle, member.name, JSON.stringify(toWire(value)));
+        setMember(handle, member.name, value);
         return true;
       },
       has(t, key) {
@@ -471,6 +494,13 @@
 
   const api = {
     EvergineError,
+
+    // Finds the methods Program exports. The page calls it once the .NET runtime has started.
+    async connect() {
+      const exports = await Blazor.runtime.getAssemblyExports(ASSEMBLY + ".dll");
+      bridge = exports.Evergine.Playground.Web.Program;
+    },
+
     type,
     Behavior,
     Vector2, Vector3, Vector4, Quaternion, Color,

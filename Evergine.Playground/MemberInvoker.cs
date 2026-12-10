@@ -29,6 +29,9 @@ namespace Evergine.Playground
         private const BindingFlags StaticMembers = BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy;
 
         private readonly ValueMarshaller marshaller;
+        private readonly Dictionary<(Type Type, bool IsStatic), Dictionary<string, MemberInfo>> dataMembers = new Dictionary<(Type Type, bool IsStatic), Dictionary<string, MemberInfo>>();
+        private readonly Dictionary<(Type Type, bool IsStatic), Dictionary<string, List<MethodInfo>>> methods = new Dictionary<(Type Type, bool IsStatic), Dictionary<string, List<MethodInfo>>>();
+        private readonly Dictionary<Type, ConstructorInfo[]> constructors = new Dictionary<Type, ConstructorInfo[]>();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MemberInvoker"/> class.
@@ -94,10 +97,22 @@ namespace Evergine.Playground
         /// <param name="json">The value as the script sent it.</param>
         public void SetValue(Type type, object target, string name, JsonElement json)
         {
+            this.SetValue(type, target, name, (valueType, member) => this.marshaller.Convert(json, valueType, member));
+        }
+
+        /// <summary>
+        /// Writes a property or a field with a value the caller converts once the member is known.
+        /// </summary>
+        /// <param name="type">The type that declares it.</param>
+        /// <param name="target">The instance, or null for a static member.</param>
+        /// <param name="name">Its name.</param>
+        /// <param name="convert">Turns what the script sent into the member's type.</param>
+        public void SetValue(Type type, object target, string name, Func<Type, MemberInfo, object> convert)
+        {
             switch (this.FindDataMember(type, target == null, name))
             {
                 case PropertyInfo property when property.SetMethod?.IsPublic ?? false:
-                    object value = this.marshaller.Convert(json, property.PropertyType, $"{type.Name}.{property.Name}");
+                    object value = convert(property.PropertyType, property);
                     Run(property, () => property.SetValue(target, value));
                     break;
                 case PropertyInfo property:
@@ -105,7 +120,7 @@ namespace Evergine.Playground
                 case FieldInfo field when field.IsInitOnly || field.IsLiteral:
                     throw new ScriptException($"{type.Name}.{field.Name} is read-only.");
                 case FieldInfo field:
-                    field.SetValue(target, this.marshaller.Convert(json, field.FieldType, $"{type.Name}.{field.Name}"));
+                    field.SetValue(target, convert(field.FieldType, field));
                     break;
             }
         }
@@ -120,11 +135,7 @@ namespace Evergine.Playground
         /// <returns>What it returned, or null.</returns>
         public object Invoke(Type type, object target, string name, IReadOnlyList<JsonElement> args)
         {
-            List<MethodInfo> methods = type.GetMethods(target == null ? StaticMembers : InstanceMembers)
-                .Where(method => !method.IsSpecialName && string.Equals(method.Name, name, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            if (methods.Count == 0)
+            if (!this.MethodsOf(type, target == null).TryGetValue(name, out List<MethodInfo> methods))
             {
                 throw new ScriptException($"{type.Name} has no {(target == null ? "static " : string.Empty)}method called '{name}'.");
             }
@@ -151,7 +162,13 @@ namespace Evergine.Playground
                 return Activator.CreateInstance(type);
             }
 
-            Binding binding = this.Choose(type.GetConstructors(), args, $"new {type.Name}");
+            if (!this.constructors.TryGetValue(type, out ConstructorInfo[] candidates))
+            {
+                candidates = type.GetConstructors();
+                this.constructors[type] = candidates;
+            }
+
+            Binding binding = this.Choose(candidates, args, $"new {type.Name}");
             return Run(binding.Method, () => ((ConstructorInfo)binding.Method).Invoke(binding.Arguments));
         }
 
@@ -221,25 +238,45 @@ namespace Evergine.Playground
 
         private MemberInfo FindDataMember(Type type, bool isStatic, string name)
         {
-            BindingFlags flags = isStatic ? StaticMembers : InstanceMembers;
-            PropertyInfo property = type.GetProperties(flags)
-                .FirstOrDefault(candidate => candidate.GetIndexParameters().Length == 0 && string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
-
-            if (property != null)
+            if (!this.dataMembers.TryGetValue((type, isStatic), out Dictionary<string, MemberInfo> members))
             {
-                return property;
+                BindingFlags flags = isStatic ? StaticMembers : InstanceMembers;
+                members = new Dictionary<string, MemberInfo>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (PropertyInfo property in type.GetProperties(flags).Where(property => property.GetIndexParameters().Length == 0))
+                {
+                    members.TryAdd(property.Name, property);
+                }
+
+                foreach (FieldInfo field in type.GetFields(flags))
+                {
+                    members.TryAdd(field.Name, field);
+                }
+
+                this.dataMembers[(type, isStatic)] = members;
             }
 
-            FieldInfo field = type.GetFields(flags).FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
-
-            if (field != null)
+            if (members.TryGetValue(name, out MemberInfo member))
             {
-                return field;
+                return member;
             }
 
-            bool isMethod = type.GetMethods(flags).Any(method => string.Equals(method.Name, name, StringComparison.OrdinalIgnoreCase));
-            string reason = isMethod ? "is a method, not a property" : "does not exist";
+            string reason = this.MethodsOf(type, isStatic).ContainsKey(name) ? "is a method, not a property" : "does not exist";
             throw new ScriptException($"{type.Name}.{name} {reason}.");
+        }
+
+        private Dictionary<string, List<MethodInfo>> MethodsOf(Type type, bool isStatic)
+        {
+            if (!this.methods.TryGetValue((type, isStatic), out Dictionary<string, List<MethodInfo>> byName))
+            {
+                byName = type.GetMethods(isStatic ? StaticMembers : InstanceMembers)
+                    .Where(method => !method.IsSpecialName)
+                    .GroupBy(method => method.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
+                this.methods[(type, isStatic)] = byName;
+            }
+
+            return byName;
         }
 
         private Binding Choose(IEnumerable<MethodBase> candidates, IReadOnlyList<JsonElement> args, string what)

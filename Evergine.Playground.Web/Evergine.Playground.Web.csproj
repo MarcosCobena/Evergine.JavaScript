@@ -7,6 +7,8 @@
 		<AssemblyName>Evergine.Playground.Web</AssemblyName>
 		<DefineConstants>WASM</DefineConstants>
 		<WasmAllowUndefinedSymbols>True</WasmAllowUndefinedSymbols>
+		<!-- [JSExport] and [JSImport] generate unsafe code. -->
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
 	</PropertyGroup>
 
@@ -18,6 +20,15 @@
 		<PublishTrimmed Condition="'$(Configuration)' == 'Debug'">false</PublishTrimmed>
 		<PublishTrimmed Condition="'$(Configuration)' == 'Release'">true</PublishTrimmed>
 		<BlazorEnableCompression Condition="'$(Configuration)' == 'Debug'">false</BlazorEnableCompression>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<!--
+			Without AOT, .NET runs in the browser's interpreter, where the engine's frame and every call a script makes
+			(reflection, JSON) are several times slower. AOT roughly doubles the download and needs the wasm-tools
+			workload. It applies only when publishing.
+		-->
+		<RunAOTCompilation>true</RunAOTCompilation>
 	</PropertyGroup>
 
 	<PropertyGroup>

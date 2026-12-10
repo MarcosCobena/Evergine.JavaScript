@@ -363,6 +363,7 @@
 
     setStatus("Starting the .NET runtime…");
     await Blazor.start();
+    await Evergine.connect();
 
     setStatus("Loading content…");
     makeAssetUrlsRelative();

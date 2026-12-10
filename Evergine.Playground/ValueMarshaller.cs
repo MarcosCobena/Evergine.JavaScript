@@ -1,11 +1,14 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Evergine.Common.Graphics;
+using Evergine.Mathematics;
 
 namespace Evergine.Playground
 {
@@ -36,6 +39,17 @@ namespace Evergine.Playground
         private const int Good = 3;
         private const int Fair = 2;
         private const int Loose = 1;
+
+        private static readonly ConcurrentDictionary<Type, StructMember[]> StructMembers = new ConcurrentDictionary<Type, StructMember[]>();
+
+        private static readonly Dictionary<Type, string> KnownStructs = new Dictionary<Type, string>
+        {
+            [typeof(Vector2)] = "xy",
+            [typeof(Vector3)] = "xyz",
+            [typeof(Vector4)] = "xyzw",
+            [typeof(Quaternion)] = "xyzw",
+            [typeof(Color)] = "rgba",
+        };
 
         private readonly HandleRegistry registry;
         private readonly ScriptTypeResolver types;
@@ -68,15 +82,7 @@ namespace Evergine.Playground
         /// <returns>Its public instance fields, or its settable properties when it has no public fields.</returns>
         public static IEnumerable<MemberInfo> GetStructMembers(Type type)
         {
-            FieldInfo[] fields = type.GetFields(BindingFlags.Public | BindingFlags.Instance);
-
-            if (fields.Length > 0)
-            {
-                return fields;
-            }
-
-            return type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(property => property.CanRead && property.CanWrite && property.GetIndexParameters().Length == 0);
+            return GetCachedStructMembers(type).Select(member => member.Info);
         }
 
         /// <summary>
@@ -161,6 +167,86 @@ namespace Evergine.Playground
         }
 
         /// <summary>
+        /// Reads a value the script sent for a member, failing with a message that names the member.
+        /// </summary>
+        /// <param name="json">The value as the script sent it.</param>
+        /// <param name="target">The type it has to become.</param>
+        /// <param name="member">The member being assigned, for the message.</param>
+        /// <returns>The value.</returns>
+        /// <remarks>
+        /// The message is only written when the value does not fit, so the common case pays nothing for it.
+        /// </remarks>
+        public object Convert(JsonElement json, Type target, MemberInfo member)
+        {
+            if (!this.TryConvert(json, target, out object value, out int _))
+            {
+                throw new ScriptException($"{member.ReflectedType?.Name}.{member.Name} expects {target.Name}, but was given {Describe(json)}.");
+            }
+
+            return value;
+        }
+
+        /// <summary>
+        /// Reads a number the script sent for a member, without going through JSON.
+        /// </summary>
+        /// <param name="number">The number.</param>
+        /// <param name="target">The type it has to become.</param>
+        /// <param name="member">The member being assigned, for the message.</param>
+        /// <returns>The value.</returns>
+        public object ConvertNumber(double number, Type target, MemberInfo member)
+        {
+            if (!TryNumber(number, Nullable.GetUnderlyingType(target) ?? target, out object value, out int _))
+            {
+                throw new ScriptException($"{member.ReflectedType?.Name}.{member.Name} expects {target.Name}, but was given {number.ToString(CultureInfo.InvariantCulture)}.");
+            }
+
+            return value;
+        }
+
+        /// <summary>
+        /// Reads a boolean the script sent for a member, without going through JSON.
+        /// </summary>
+        /// <param name="flag">The boolean.</param>
+        /// <param name="target">The type it has to become.</param>
+        /// <param name="member">The member being assigned, for the message.</param>
+        /// <returns>The value.</returns>
+        public object ConvertBoolean(bool flag, Type target, MemberInfo member)
+        {
+            if (!TryBoolean(flag, Nullable.GetUnderlyingType(target) ?? target, out object value, out int _))
+            {
+                throw new ScriptException($"{member.ReflectedType?.Name}.{member.Name} expects {target.Name}, but was given {(flag ? "true" : "false")}.");
+            }
+
+            return value;
+        }
+
+        /// <summary>
+        /// Builds one of the structs the script has its own class for (Vector2/3/4, Quaternion, Color) from its
+        /// components in declaration order, without going through JSON.
+        /// </summary>
+        /// <param name="structType">The full name of the struct the script sent.</param>
+        /// <param name="components">Its components: x, y, z, w or r, g, b, a.</param>
+        /// <param name="target">The type it has to become.</param>
+        /// <param name="member">The member being assigned, for the message.</param>
+        /// <returns>The value.</returns>
+        public object ConvertStruct(string structType, double[] components, Type target, MemberInfo member)
+        {
+            Type type = this.types.Resolve(structType);
+
+            if (!(Nullable.GetUnderlyingType(target) ?? target).IsAssignableFrom(type))
+            {
+                throw new ScriptException($"{member.ReflectedType?.Name}.{member.Name} expects {target.Name}, but was given a {type.FullName}.");
+            }
+
+            if (!TryCreateKnownStruct(type, components, out object value))
+            {
+                throw new ScriptException($"{type.Name} cannot be made from ({string.Join(", ", components.Select(c => c.ToString(CultureInfo.InvariantCulture)))}).");
+            }
+
+            return value;
+        }
+
+        /// <summary>
         /// Reads a value the script sent, if it fits.
         /// </summary>
         /// <param name="json">The value as the script sent it.</param>
@@ -197,9 +283,9 @@ namespace Evergine.Playground
             {
                 case JsonValueKind.True:
                 case JsonValueKind.False:
-                    return this.TryBoolean(json, target, out value, out score);
+                    return TryBoolean(json.GetBoolean(), target, out value, out score);
                 case JsonValueKind.Number:
-                    return this.TryNumber(json, target, out value, out score);
+                    return TryNumber(json.GetDouble(), target, out value, out score);
                 case JsonValueKind.String:
                     return this.TryString(json, target, out value, out score);
                 case JsonValueKind.Array:
@@ -228,6 +314,88 @@ namespace Evergine.Playground
 
             type = this.types.Resolve(name.GetString());
             return true;
+        }
+
+        private static StructMember[] GetCachedStructMembers(Type type)
+        {
+            return StructMembers.GetOrAdd(type, key =>
+            {
+                FieldInfo[] fields = key.GetFields(BindingFlags.Public | BindingFlags.Instance);
+                IEnumerable<MemberInfo> members = fields.Length > 0
+                    ? fields
+                    : key.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                        .Where(property => property.CanRead && property.CanWrite && property.GetIndexParameters().Length == 0);
+
+                return members.Select(member => new StructMember(member)).ToArray();
+            });
+        }
+
+        // Vector2/3/4, Quaternion and Color are what a script sends every frame, so they are built directly
+        // rather than field by field through reflection. Anything unusual takes the general path, which also
+        // writes the error messages.
+        private static bool TryBuildKnownStruct(Type type, JsonElement fields, out object value)
+        {
+            value = null;
+            return KnownStructs.TryGetValue(type, out string names)
+                && TryReadComponents(fields, names, out double[] components)
+                && TryCreateKnownStruct(type, components, out value);
+        }
+
+        private static bool TryReadComponents(JsonElement fields, string names, out double[] components)
+        {
+            components = new double[names.Length];
+
+            if (fields.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            foreach (JsonProperty field in fields.EnumerateObject())
+            {
+                int index = field.Name.Length == 1 ? names.IndexOf(char.ToLowerInvariant(field.Name[0])) : -1;
+
+                if (index < 0 || field.Value.ValueKind != JsonValueKind.Number)
+                {
+                    return false;
+                }
+
+                components[index] = field.Value.GetDouble();
+            }
+
+            return true;
+        }
+
+        private static bool TryCreateKnownStruct(Type type, double[] c, out object value)
+        {
+            value = null;
+
+            if (!KnownStructs.TryGetValue(type, out string names) || c.Length != names.Length)
+            {
+                return false;
+            }
+
+            if (type == typeof(Vector2))
+            {
+                value = new Vector2((float)c[0], (float)c[1]);
+            }
+            else if (type == typeof(Vector3))
+            {
+                value = new Vector3((float)c[0], (float)c[1], (float)c[2]);
+            }
+            else if (type == typeof(Vector4))
+            {
+                value = new Vector4((float)c[0], (float)c[1], (float)c[2], (float)c[3]);
+            }
+            else if (type == typeof(Quaternion))
+            {
+                value = new Quaternion((float)c[0], (float)c[1], (float)c[2], (float)c[3]);
+            }
+            else if (c.All(channel => channel >= byte.MinValue && channel <= byte.MaxValue && Math.Floor(channel) == channel))
+            {
+                value = new Color((byte)c[0], (byte)c[1], (byte)c[2], (byte)c[3]);
+            }
+
+            return value != null;
         }
 
         private static bool IsNumber(Type type)
@@ -303,18 +471,17 @@ namespace Evergine.Playground
             return null;
         }
 
-        private bool TryBoolean(JsonElement json, Type target, out object value, out int score)
+        private static bool TryBoolean(bool flag, Type target, out object value, out int score)
         {
-            value = json.GetBoolean();
+            value = flag;
             score = target == typeof(bool) ? Good : Loose;
             return target == typeof(bool) || target == typeof(object);
         }
 
-        private bool TryNumber(JsonElement json, Type target, out object value, out int score)
+        private static bool TryNumber(double number, Type target, out object value, out int score)
         {
             value = null;
             score = 0;
-            double number = json.GetDouble();
             bool whole = Math.Floor(number) == number;
 
             if (target == typeof(object))
@@ -511,21 +678,26 @@ namespace Evergine.Playground
 
         private object BuildStruct(Type type, JsonElement fields)
         {
+            if (TryBuildKnownStruct(type, fields, out object known))
+            {
+                return known;
+            }
+
             object instance = Activator.CreateInstance(type);
-            List<MemberInfo> members = GetStructMembers(type).ToList();
+            StructMember[] members = GetCachedStructMembers(type);
 
             foreach (JsonProperty field in fields.EnumerateObject())
             {
-                MemberInfo member = members.FirstOrDefault(candidate => string.Equals(candidate.Name, field.Name, StringComparison.OrdinalIgnoreCase))
+                StructMember member = members.FirstOrDefault(candidate => string.Equals(candidate.Info.Name, field.Name, StringComparison.OrdinalIgnoreCase))
                     ?? throw new ScriptException($"{type.Name} has no field called '{field.Name}'.");
 
-                switch (member)
+                switch (member.Info)
                 {
                     case FieldInfo info:
-                        info.SetValue(instance, this.Convert(field.Value, info.FieldType, $"{type.Name}.{info.Name}"));
+                        info.SetValue(instance, this.Convert(field.Value, info.FieldType, info));
                         break;
                     case PropertyInfo info:
-                        info.SetValue(instance, this.Convert(field.Value, info.PropertyType, $"{type.Name}.{info.Name}"));
+                        info.SetValue(instance, this.Convert(field.Value, info.PropertyType, info));
                         break;
                 }
             }
@@ -537,10 +709,10 @@ namespace Evergine.Playground
         {
             var fields = new JsonObject();
 
-            foreach (MemberInfo member in GetStructMembers(type))
+            foreach (StructMember member in GetCachedStructMembers(type))
             {
-                object fieldValue = member is FieldInfo field ? field.GetValue(value) : ((PropertyInfo)member).GetValue(value);
-                fields[ToScriptName(member.Name)] = this.ToJson(fieldValue);
+                object fieldValue = member.Info is FieldInfo field ? field.GetValue(value) : ((PropertyInfo)member.Info).GetValue(value);
+                fields[member.ScriptName] = this.ToJson(fieldValue);
             }
 
             return new JsonObject
@@ -548,6 +720,19 @@ namespace Evergine.Playground
                 ["$s"] = type.FullName,
                 ["v"] = fields,
             };
+        }
+
+        private class StructMember
+        {
+            public StructMember(MemberInfo info)
+            {
+                this.Info = info;
+                this.ScriptName = ToScriptName(info.Name);
+            }
+
+            public MemberInfo Info { get; }
+
+            public string ScriptName { get; }
         }
     }
 }
