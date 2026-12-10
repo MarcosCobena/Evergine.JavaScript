@@ -17,6 +17,7 @@ namespace Evergine.Playground
     {
         private readonly IReadOnlyList<Assembly> assemblies;
         private readonly Dictionary<string, Type> resolved = new Dictionary<string, Type>(StringComparer.Ordinal);
+        private readonly Dictionary<Type, bool> nameable = new Dictionary<Type, bool>();
         private Dictionary<string, List<Type>> byShortName;
 
         /// <summary>
@@ -48,6 +49,22 @@ namespace Evergine.Playground
             type = this.FindByFullName(name) ?? this.FindByShortName(name);
             this.resolved[name] = type;
             return type;
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether a script can name a type, which is what it needs to describe it.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        /// <returns><c>true</c> when its full name resolves to that same type.</returns>
+        public bool CanName(Type type)
+        {
+            if (!this.nameable.TryGetValue(type, out bool canName))
+            {
+                canName = type.FullName != null && this.FindByFullName(type.FullName) == type;
+                this.nameable[type] = canName;
+            }
+
+            return canName;
         }
 
         private Type FindByFullName(string name)

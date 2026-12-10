@@ -402,6 +402,14 @@ namespace Evergine.Playground.Tests
         }
 
         [Fact]
+        public void Call_ReturningATypeTheScriptCannotName_SendsItsNearestNameableBase()
+        {
+            JsonNode widget = Value(this.host.CallStatic(typeof(Widgets).FullName, "make", "[]"));
+
+            Assert.Equal(typeof(Widget).FullName, (string)widget["$t"]);
+        }
+
+        [Fact]
         public void CreateBehavior_CarriesTheScriptId()
         {
             JsonNode behavior = Value(this.host.CreateBehavior(7));
@@ -481,6 +489,20 @@ namespace Evergine.Playground.Tests
     public static class Ambiguous
     {
         public static int Value => 1;
+    }
+
+    public class Widget
+    {
+        public int Size => 3;
+    }
+
+    public static class Widgets
+    {
+        public static Widget Make() => new HiddenWidget();
+
+        private class HiddenWidget : Widget
+        {
+        }
     }
 
     public class Gadget

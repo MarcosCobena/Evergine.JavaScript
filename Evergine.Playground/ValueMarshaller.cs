@@ -141,7 +141,7 @@ namespace Evergine.Playground
             var reference = new JsonObject
             {
                 ["$h"] = this.registry.GetOrAdd(value),
-                ["$t"] = valueType.FullName,
+                ["$t"] = this.NameableTypeOf(valueType).FullName,
             };
 
             if (value is ScriptBehavior behavior)
@@ -724,6 +724,23 @@ namespace Evergine.Playground
             }
 
             return instance;
+        }
+
+        // An object may be of a type the script cannot name, such as the GLGraphicsContext behind a
+        // GraphicsContext, which lives in an assembly the script has no access to. The script is told the nearest
+        // base it can name, which is the type it would have declared in C#. Members are still found on the object
+        // itself, so nothing is lost. A type with no such base is sent as it is.
+        private Type NameableTypeOf(Type type)
+        {
+            for (Type candidate = type; candidate != null; candidate = candidate.BaseType)
+            {
+                if (this.types.CanName(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return type;
         }
 
         private JsonNode OutArgumentsToJson(OutArguments outputs)
