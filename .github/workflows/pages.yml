@@ -18,6 +18,9 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
+      # The page compares the editor's code, which always has LF line endings, with the example it loaded.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up .NET
