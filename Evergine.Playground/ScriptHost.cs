@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -25,10 +26,16 @@ namespace Evergine.Playground
     /// <c>{ "ok": false, "error": "..." }</c>: a mistake in a script is reported to the script, never thrown
     /// across the boundary, where a browser would swallow it.
     /// </para>
+    /// <para>
+    /// Events go the other way. A script subscribes with a number of its own, and every time the event is raised
+    /// its arguments come back with that number through <see cref="IScriptCallbacks.Event"/>.
+    /// </para>
     /// </remarks>
     public class ScriptHost
     {
         private const string Done = "{\"ok\":true,\"value\":null}";
+
+        private static readonly MethodInfo RaiseMethod = typeof(ScriptHost).GetMethod(nameof(Raise), BindingFlags.NonPublic | BindingFlags.Instance);
 
         private readonly HandleRegistry registry = new HandleRegistry();
         private readonly ScriptTypeResolver types;
@@ -36,6 +43,7 @@ namespace Evergine.Playground
         private readonly MemberInvoker invoker;
         private readonly IScriptCallbacks callbacks;
         private readonly Action<Scene> navigate;
+        private readonly Dictionary<int, Subscription> subscriptions = new Dictionary<int, Subscription>();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ScriptHost"/> class.
@@ -248,6 +256,49 @@ namespace Evergine.Playground
         }
 
         /// <summary>
+        /// Starts passing an event of an object on to the script, as <c>+=</c> would in C#.
+        /// </summary>
+        /// <param name="handle">The object.</param>
+        /// <param name="eventName">The event.</param>
+        /// <param name="listenerId">The number the script gave the listener, which comes back with every call.</param>
+        /// <returns>The answer.</returns>
+        public string Subscribe(int handle, string eventName, int listenerId)
+        {
+            return Respond(() =>
+            {
+                if (this.subscriptions.ContainsKey(listenerId))
+                {
+                    throw new ScriptException($"Listener {listenerId} is already subscribed.");
+                }
+
+                object target = this.registry.Get(handle);
+                EventInfo info = this.invoker.FindEvent(target.GetType(), false, eventName);
+                Delegate relay = this.CreateRelay(info, listenerId);
+                info.AddEventHandler(target, relay);
+                this.subscriptions[listenerId] = new Subscription(info, target, relay);
+                return null;
+            });
+        }
+
+        /// <summary>
+        /// Stops passing an event on to the script, as <c>-=</c> would in C#.
+        /// </summary>
+        /// <param name="listenerId">The number the script gave the listener when it subscribed.</param>
+        /// <returns>The answer.</returns>
+        public string Unsubscribe(int listenerId)
+        {
+            return Respond(() =>
+            {
+                if (this.subscriptions.Remove(listenerId, out Subscription subscription))
+                {
+                    subscription.Remove();
+                }
+
+                return null;
+            });
+        }
+
+        /// <summary>
         /// Forgets a handle the script no longer needs.
         /// </summary>
         /// <param name="handle">The handle.</param>
@@ -270,10 +321,41 @@ namespace Evergine.Playground
         {
             return Respond(() =>
             {
+                foreach (Subscription subscription in this.subscriptions.Values)
+                {
+                    subscription.Remove();
+                }
+
+                this.subscriptions.Clear();
                 this.registry.Clear();
                 this.navigate(new PlaygroundScene(scene => this.callbacks.SceneCreated(this.marshaller.ToJson(scene).ToJsonString())));
                 return null;
             });
+        }
+
+        // Builds a handler of the exact delegate type the event declares, whatever its parameters, that hands them
+        // all to Raise as an array.
+        private Delegate CreateRelay(EventInfo info, int listenerId)
+        {
+            MethodInfo signature = info.EventHandlerType.GetMethod("Invoke");
+
+            if (signature.ReturnType != typeof(void) || signature.GetParameters().Any(parameter => parameter.ParameterType.IsByRef))
+            {
+                throw new ScriptException($"{info.DeclaringType?.Name}.{info.Name} cannot be listened to from a script: its handler returns a value or takes a parameter by reference.");
+            }
+
+            ParameterExpression[] parameters = signature.GetParameters()
+                .Select(parameter => Expression.Parameter(parameter.ParameterType, parameter.Name))
+                .ToArray();
+            Expression arguments = Expression.NewArrayInit(typeof(object), parameters.Select(parameter => Expression.Convert(parameter, typeof(object))));
+            Expression call = Expression.Call(Expression.Constant(this), RaiseMethod, Expression.Constant(listenerId), arguments);
+            return Expression.Lambda(info.EventHandlerType, call, parameters).Compile();
+        }
+
+        private void Raise(int listenerId, object[] arguments)
+        {
+            var json = new JsonArray(arguments.Select(this.marshaller.ToJson).ToArray());
+            this.callbacks.Event(listenerId, json.ToJsonString());
         }
 
         private string SetMember(int handle, string member, Func<Type, MemberInfo, object> convert)
@@ -341,6 +423,25 @@ namespace Evergine.Playground
             }
 
             return root.EnumerateObject().Select(property => new KeyValuePair<string, JsonElement>(property.Name, property.Value)).ToList();
+        }
+
+        private class Subscription
+        {
+            private readonly EventInfo info;
+            private readonly object target;
+            private readonly Delegate relay;
+
+            public Subscription(EventInfo info, object target, Delegate relay)
+            {
+                this.info = info;
+                this.target = target;
+                this.relay = relay;
+            }
+
+            public void Remove()
+            {
+                this.info.RemoveEventHandler(this.target, this.relay);
+            }
         }
     }
 }

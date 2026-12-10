@@ -4,6 +4,9 @@
 // component: the members of a type are asked for once (Describe) and the proxy is built from that, so the
 // whole public C# API is there, in camelCase.
 //
+// Events read as in C#, with add and remove in place of += and -=: `body.collisionStarted.add((sender, info) => …)`.
+// Methods with out parameters return them next to the result, by name: `const { result, hit } = physics.rayCast(…)`.
+//
 // Structs are the exception. Vector2/3/4, Quaternion and Color live here as plain JavaScript classes with value
 // semantics, the same as in C#: reading transform.position gives a copy, and changing that copy changes
 // nothing until it is assigned back.
@@ -272,7 +275,11 @@
     if ("$type" in wire) {
       return type(wire.$type);
     }
-    return wire;
+    const plain = {};
+    for (const [key, item] of Object.entries(wire)) {
+      plain[key] = fromWire(item);
+    }
+    return plain;
   }
 
   // ---------------------------------------------------------------------------------------------------------
@@ -331,6 +338,9 @@
         if (member.kind === "m") {
           return (...args) => fromWire(invoke("Call", handle, member.name, JSON.stringify(args.map(toWire))));
         }
+        if (member.kind === "e") {
+          return eventFor(handle, member.name);
+        }
         return fromWire(invoke("Get", handle, member.name));
       },
       set(t, key, value) {
@@ -351,6 +361,48 @@
     });
     proxies.set(handle, proxy);
     return proxy;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------
+  // Events
+  // ---------------------------------------------------------------------------------------------------------
+
+  const listeners = new Map();
+  const events = new Map();
+  let nextListenerId = 1;
+
+  // The same object for every read of the same event, so that remove finds what add registered.
+  function eventFor(handle, name) {
+    const key = `${handle}:${name}`;
+    let event = events.get(key);
+    if (!event) {
+      const subscribed = new Map();
+      event = {
+        add(listener) {
+          if (typeof listener !== "function") {
+            throw new EvergineError(`${name} needs a function to call.`);
+          }
+          if (subscribed.has(listener)) {
+            return;
+          }
+          const id = nextListenerId++;
+          invoke("Subscribe", handle, name, id);
+          subscribed.set(listener, id);
+          listeners.set(id, { listener, name });
+        },
+        remove(listener) {
+          const id = subscribed.get(listener);
+          if (id === undefined) {
+            return;
+          }
+          invoke("Unsubscribe", id);
+          subscribed.delete(listener);
+          listeners.delete(id);
+        },
+      };
+      events.set(key, event);
+    }
+    return event;
   }
 
   const types = new Map();
@@ -462,6 +514,9 @@
     "MaterialComponent", "MeshRenderer", "CubeMesh", "SphereMesh", "PlaneMesh", "CylinderMesh", "ConeMesh",
     "CapsuleMesh", "TorusMesh", "TeapotMesh", "PyramidMesh", "Spinner", "StandardMaterial", "Material",
     "Effect", "RenderLayerDescription", "DefaultResourcesIDs", "MathHelper", "Font", "HorizontalAlignment", "Text3DMesh", "Text3DRenderer",
+    "PhysicsManager", "RigidBody", "StaticBody", "BoxCollider", "SphereCollider", "CapsuleCollider",
+    "CylinderCollider", "PlaneCollider", "HingeConstraint", "DistanceConstraint", "PointConstraint",
+    "FixedConstraint", "CollisionCategory", "MotionQuality", "MotorMode",
   ];
 
   const state = {
@@ -511,6 +566,8 @@
       state.pendingCode = code;
       behaviors.clear();
       proxies.clear();
+      listeners.clear();
+      events.clear();
       try {
         invoke("Reset");
       } catch (error) {
@@ -569,6 +626,18 @@
       } catch (error) {
         Object.defineProperty(behavior, "failed", { value: true });
         reportError(error, `${behavior.constructor.name}.${behaviorMethods[eventName]}`);
+      }
+    },
+
+    event(listenerId, argsJson) {
+      const subscription = listeners.get(listenerId);
+      if (!subscription) {
+        return;
+      }
+      try {
+        subscription.listener(...fromWire(JSON.parse(argsJson)));
+      } catch (error) {
+        reportError(error, `${subscription.name} listener`);
       }
     },
 

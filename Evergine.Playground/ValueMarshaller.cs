@@ -41,6 +41,7 @@ namespace Evergine.Playground
         private const int Loose = 1;
 
         private static readonly ConcurrentDictionary<Type, StructMember[]> StructMembers = new ConcurrentDictionary<Type, StructMember[]>();
+        private static readonly ConcurrentDictionary<Type, StructMember[]> ReadableStructMembers = new ConcurrentDictionary<Type, StructMember[]>();
 
         private static readonly Dictionary<Type, string> KnownStructs = new Dictionary<Type, string>
         {
@@ -110,6 +111,8 @@ namespace Evergine.Playground
                     return JsonValue.Create(enumeration.ToString());
                 case Type type:
                     return new JsonObject { ["$type"] = type.FullName };
+                case OutArguments outputs:
+                    return this.OutArgumentsToJson(outputs);
             }
 
             Type valueType = value.GetType();
@@ -327,6 +330,24 @@ namespace Evergine.Playground
                         .Where(property => property.CanRead && property.CanWrite && property.GetIndexParameters().Length == 0);
 
                 return members.Select(member => new StructMember(member)).ToArray();
+            });
+        }
+
+        // A struct the engine only hands out, such as a collision or a ray cast hit, has neither public fields nor
+        // settable properties, so it is read through its properties. A property of its own type is left out: it is
+        // derived, as Normalized is, and following it would never end.
+        private static StructMember[] GetCachedReadableStructMembers(Type type)
+        {
+            return ReadableStructMembers.GetOrAdd(type, key =>
+            {
+                StructMember[] writable = GetCachedStructMembers(key);
+
+                return writable.Length > 0
+                    ? writable
+                    : key.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                        .Where(property => property.CanRead && property.GetIndexParameters().Length == 0 && property.PropertyType != key)
+                        .Select(property => new StructMember(property))
+                        .ToArray();
             });
         }
 
@@ -705,11 +726,23 @@ namespace Evergine.Playground
             return instance;
         }
 
+        private JsonNode OutArgumentsToJson(OutArguments outputs)
+        {
+            var json = new JsonObject { ["result"] = this.ToJson(outputs.Result) };
+
+            foreach (KeyValuePair<string, object> output in outputs.Values)
+            {
+                json[ToScriptName(output.Key)] = this.ToJson(output.Value);
+            }
+
+            return json;
+        }
+
         private JsonNode StructToJson(object value, Type type)
         {
             var fields = new JsonObject();
 
-            foreach (StructMember member in GetCachedStructMembers(type))
+            foreach (StructMember member in GetCachedReadableStructMembers(type))
             {
                 object fieldValue = member.Info is FieldInfo field ? field.GetValue(value) : ((PropertyInfo)member.Info).GetValue(value);
                 fields[member.ScriptName] = this.ToJson(fieldValue);

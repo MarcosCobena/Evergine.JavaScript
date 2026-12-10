@@ -22,6 +22,10 @@ namespace Evergine.Playground
     /// <c>findComponent(Transform3D)</c> can bind to <c>FindComponent&lt;Transform3D&gt;()</c> as well as to
     /// <c>FindComponent(typeof(Transform3D))</c>. When both fit equally, the one that is not generic wins.
     /// </para>
+    /// <para>
+    /// An <c>out</c> parameter takes no argument from the script: its value comes back with the result, through
+    /// <see cref="OutArguments"/>. An <c>in</c> or <c>ref</c> parameter takes one, as any other parameter does.
+    /// </para>
     /// </remarks>
     public class MemberInvoker
     {
@@ -32,6 +36,7 @@ namespace Evergine.Playground
         private readonly Dictionary<(Type Type, bool IsStatic), Dictionary<string, MemberInfo>> dataMembers = new Dictionary<(Type Type, bool IsStatic), Dictionary<string, MemberInfo>>();
         private readonly Dictionary<(Type Type, bool IsStatic), Dictionary<string, List<MethodInfo>>> methods = new Dictionary<(Type Type, bool IsStatic), Dictionary<string, List<MethodInfo>>>();
         private readonly Dictionary<Type, ConstructorInfo[]> constructors = new Dictionary<Type, ConstructorInfo[]>();
+        private readonly Dictionary<(Type Type, bool IsStatic), Dictionary<string, EventInfo>> events = new Dictionary<(Type Type, bool IsStatic), Dictionary<string, EventInfo>>();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MemberInvoker"/> class.
@@ -141,7 +146,37 @@ namespace Evergine.Playground
             }
 
             Binding binding = this.Choose(methods, args, $"{type.Name}.{methods[0].Name}");
-            return Run(binding.Method, () => binding.Method.Invoke(target, binding.Arguments));
+            object result = Run(binding.Method, () => binding.Method.Invoke(target, binding.Arguments));
+            return binding.HasOutputs ? new OutArguments(result, binding.Method.GetParameters(), binding.Arguments) : result;
+        }
+
+        /// <summary>
+        /// Finds an event.
+        /// </summary>
+        /// <param name="type">The type that declares it.</param>
+        /// <param name="isStatic">Whether the event is static.</param>
+        /// <param name="name">Its name.</param>
+        /// <returns>The event.</returns>
+        public EventInfo FindEvent(Type type, bool isStatic, string name)
+        {
+            if (!this.events.TryGetValue((type, isStatic), out Dictionary<string, EventInfo> byName))
+            {
+                byName = new Dictionary<string, EventInfo>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (EventInfo info in type.GetEvents(isStatic ? StaticMembers : InstanceMembers))
+                {
+                    byName.TryAdd(info.Name, info);
+                }
+
+                this.events[(type, isStatic)] = byName;
+            }
+
+            if (!byName.TryGetValue(name, out EventInfo found))
+            {
+                throw new ScriptException($"{type.Name} has no {(isStatic ? "static " : string.Empty)}event called '{name}'.");
+            }
+
+            return found;
         }
 
         /// <summary>
@@ -189,6 +224,11 @@ namespace Evergine.Playground
             foreach (MethodInfo method in type.GetMethods(flags).Where(method => !method.IsSpecialName))
             {
                 members[ValueMarshaller.ToScriptName(method.Name)] = "m";
+            }
+
+            foreach (EventInfo info in type.GetEvents(flags))
+            {
+                members[ValueMarshaller.ToScriptName(info.Name)] = "e";
             }
 
             return members;
@@ -338,19 +378,28 @@ namespace Evergine.Playground
             ParameterInfo[] formal = method.GetParameters();
             int given = args.Count - consumed;
 
-            if (given > formal.Length)
+            if (given > formal.Count(parameter => !parameter.IsOut))
             {
                 return null;
             }
 
             var values = new object[formal.Length];
             int score = 0;
+            int next = consumed;
+            bool hasOutputs = false;
 
             for (int i = 0; i < formal.Length; i++)
             {
-                if (i < given)
+                Type parameterType = formal[i].ParameterType.IsByRef ? formal[i].ParameterType.GetElementType() : formal[i].ParameterType;
+                hasOutputs |= OutArguments.IsOutput(formal[i]);
+
+                if (formal[i].IsOut)
                 {
-                    if (!this.marshaller.TryConvert(args[consumed + i], formal[i].ParameterType, out values[i], out int fit))
+                    values[i] = parameterType.IsValueType ? Activator.CreateInstance(parameterType) : null;
+                }
+                else if (next < args.Count)
+                {
+                    if (!this.marshaller.TryConvert(args[next++], parameterType, out values[i], out int fit))
                     {
                         return null;
                     }
@@ -371,17 +420,18 @@ namespace Evergine.Playground
                 }
             }
 
-            return new Binding(method, values, score, consumed > 0);
+            return new Binding(method, values, score, consumed > 0, hasOutputs);
         }
 
         private class Binding
         {
-            public Binding(MethodBase method, object[] arguments, int score, bool isGeneric)
+            public Binding(MethodBase method, object[] arguments, int score, bool isGeneric, bool hasOutputs)
             {
                 this.Method = method;
                 this.Arguments = arguments;
                 this.Score = score;
                 this.IsGeneric = isGeneric;
+                this.HasOutputs = hasOutputs;
             }
 
             public MethodBase Method { get; }
@@ -391,6 +441,8 @@ namespace Evergine.Playground
             public int Score { get; }
 
             public bool IsGeneric { get; }
+
+            public bool HasOutputs { get; }
         }
     }
 }

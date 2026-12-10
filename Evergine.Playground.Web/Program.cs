@@ -154,6 +154,12 @@ namespace Evergine.Playground.Web
         public static string CallStatic(string typeName, string method, string argsJson) => host.CallStatic(typeName, method, argsJson);
 
         [JSExport]
+        public static string Subscribe(int handle, string eventName, int listenerId) => host.Subscribe(handle, eventName, listenerId);
+
+        [JSExport]
+        public static string Unsubscribe(int listenerId) => host.Unsubscribe(listenerId);
+
+        [JSExport]
         public static string Release(int handle) => host.Release(handle);
 
         [JSExport]
@@ -205,6 +211,9 @@ namespace Evergine.Playground.Web
         [JSImport("globalThis._evergine_playground.behaviorEvent")]
         private static partial void BehaviorEventInScript(int scriptId, string eventName, double seconds);
 
+        [JSImport("globalThis._evergine_playground.event")]
+        private static partial void EventInScript(int listenerId, string argsJson);
+
         [JSImport("globalThis._evergine_playground.fps")]
         private static partial void FpsInScript(double fps);
 
@@ -248,6 +257,18 @@ namespace Evergine.Playground.Web
                 catch (System.Runtime.InteropServices.JavaScript.JSException error)
                 {
                     Warn("_evergine_playground.behaviorEvent", error);
+                }
+            }
+
+            public void Event(int listenerId, string argsJson)
+            {
+                try
+                {
+                    EventInScript(listenerId, argsJson);
+                }
+                catch (System.Runtime.InteropServices.JavaScript.JSException error)
+                {
+                    Warn("_evergine_playground.event", error);
                 }
             }
         }

@@ -19,5 +19,12 @@ namespace Evergine.Playground
         /// <param name="eventName">One of attached, activated, start, update, deactivated or detached.</param>
         /// <param name="seconds">For update, the time since the previous frame; otherwise zero.</param>
         void BehaviorEvent(int scriptId, string eventName, double seconds);
+
+        /// <summary>
+        /// An engine event the script subscribed to was raised.
+        /// </summary>
+        /// <param name="listenerId">The number the script gave the listener when it subscribed.</param>
+        /// <param name="argsJson">The arguments of the event, sender included, as a JSON array.</param>
+        void Event(int listenerId, string argsJson);
     }
 }

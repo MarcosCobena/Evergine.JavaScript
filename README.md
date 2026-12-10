@@ -8,7 +8,7 @@ const effect = assets.load(Effect, DefaultResourcesIDs.standardEffectID);
 // ...
 ```
 
-The script sees the engine's own types and members (in camelCase): every object it touches is a proxy over an object that lives in C#, reached by reflection.
+The script sees the engine's own types and members (in camelCase): every object it touches is a proxy over an object that lives in C#, reached by reflection. Events read as in C#, with `add` and `remove` in place of `+=` and `-=` (`body.collisionStarted.add((sender, info) => ...)`), and a method with `out` parameters returns them next to its result, by name (`const { result, hit } = physics.rayCast(origin, direction, 50)`).
 
 ## Projects
 

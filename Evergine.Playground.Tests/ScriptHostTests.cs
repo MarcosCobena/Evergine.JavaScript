@@ -301,6 +301,107 @@ namespace Evergine.Playground.Tests
         }
 
         [Fact]
+        public void Call_AMethodWithAnOutParameter_ReturnsTheResultAndTheOutValue()
+        {
+            int gadget = Handle(this.host.Create(typeof(Gadget).FullName, null, null));
+
+            JsonNode answer = Value(this.host.Call(gadget, "tryHalf", "[8]"));
+
+            Assert.True((bool)answer["result"]);
+            Assert.Equal(4, (double)answer["half"]);
+        }
+
+        [Fact]
+        public void Call_AMethodWithAnInParameter_PassesTheArgument()
+        {
+            JsonNode twice = Value(this.host.CallStatic(typeof(Gadget).FullName, "twice", "[3]"));
+
+            Assert.Equal(6, (double)twice);
+        }
+
+        [Fact]
+        public void Describe_ATypeWithAnEvent_ListsItAsAnEvent()
+        {
+            JsonNode description = Value(this.host.Describe(typeof(Gadget).FullName));
+
+            Assert.Equal("e", (string)description["members"]["measured"]);
+        }
+
+        [Fact]
+        public void Subscribe_WhenTheEventIsRaised_CallsBackWithItsArguments()
+        {
+            int gadget = Handle(this.host.Create(typeof(Gadget).FullName, null, null));
+            Value(this.host.Subscribe(gadget, "measured", 5));
+
+            this.host.Call(gadget, "measure", "[2.5]");
+
+            (int listener, string argsJson) = this.callbacks.Events.Single();
+            Assert.Equal(5, listener);
+            Assert.Equal(gadget, (int)JsonNode.Parse(argsJson)[0]["$h"]);
+        }
+
+        [Fact]
+        public void Subscribe_AnEventWithoutArguments_CallsBackWithNone()
+        {
+            int gadget = Handle(this.host.Create(typeof(Gadget).FullName, null, null));
+            Value(this.host.Subscribe(gadget, "pinged", 1));
+
+            this.host.Call(gadget, "ping", "[]");
+
+            Assert.Empty(JsonNode.Parse(this.callbacks.Events.Single().ArgsJson).AsArray());
+        }
+
+        [Fact]
+        public void Subscribe_AnUnknownEvent_ReportsAnError()
+        {
+            int gadget = Handle(this.host.Create(typeof(Gadget).FullName, null, null));
+
+            JsonNode answer = JsonNode.Parse(this.host.Subscribe(gadget, "exploded", 1));
+
+            Assert.False((bool)answer["ok"]);
+        }
+
+        [Fact]
+        public void Event_WithAReadOnlyStructArgument_SendsItsProperties()
+        {
+            int gadget = Handle(this.host.Create(typeof(Gadget).FullName, null, null));
+            this.host.Subscribe(gadget, "measured", 1);
+
+            this.host.Call(gadget, "measure", "[2.5]");
+
+            JsonNode reading = JsonNode.Parse(this.callbacks.Events.Single().ArgsJson)[1]["v"];
+            Assert.Equal(2.5, (double)reading["value"]);
+            Assert.Equal(gadget, (int)reading["source"]["$h"]);
+            Assert.Equal(2.5, (double)reading["where"]["v"]["y"]);
+        }
+
+        [Fact]
+        public void Unsubscribe_StopsTheCallbacks()
+        {
+            int gadget = Handle(this.host.Create(typeof(Gadget).FullName, null, null));
+            this.host.Subscribe(gadget, "measured", 1);
+
+            Value(this.host.Unsubscribe(1));
+            this.host.Call(gadget, "measure", "[1]");
+
+            Assert.Empty(this.callbacks.Events);
+        }
+
+        [Fact]
+        public void Reset_RemovesEverySubscription()
+        {
+            var gadget = new Gadget();
+            Gadget.Shared = gadget;
+            int handle = Handle(this.host.GetStatic(typeof(Gadget).FullName, "shared"));
+            this.host.Subscribe(handle, "measured", 1);
+
+            this.host.Reset();
+            gadget.Measure(1);
+
+            Assert.Empty(this.callbacks.Events);
+        }
+
+        [Fact]
         public void CreateBehavior_CarriesTheScriptId()
         {
             JsonNode behavior = Value(this.host.CreateBehavior(7));
@@ -340,12 +441,19 @@ namespace Evergine.Playground.Tests
 
         private class RecordingCallbacks : IScriptCallbacks
         {
+            public List<(int Listener, string ArgsJson)> Events { get; } = new List<(int Listener, string ArgsJson)>();
+
             public void SceneCreated(string sceneJson)
             {
             }
 
             public void BehaviorEvent(int scriptId, string eventName, double seconds)
             {
+            }
+
+            public void Event(int listenerId, string argsJson)
+            {
+                this.Events.Add((listenerId, argsJson));
             }
         }
     }
@@ -373,6 +481,42 @@ namespace Evergine.Playground.Tests
     public static class Ambiguous
     {
         public static int Value => 1;
+    }
+
+    public class Gadget
+    {
+        public event EventHandler<Reading> Measured;
+
+        public event Action Pinged;
+
+        public static Gadget Shared { get; set; }
+
+        public static double Twice(in double value) => value * 2;
+
+        public void Measure(double value) => this.Measured?.Invoke(this, new Reading(value, this));
+
+        public void Ping() => this.Pinged?.Invoke();
+
+        public bool TryHalf(int value, out int half)
+        {
+            half = value / 2;
+            return value % 2 == 0;
+        }
+    }
+
+    public readonly struct Reading
+    {
+        public Reading(double value, Gadget source)
+        {
+            this.Value = value;
+            this.Source = source;
+        }
+
+        public double Value { get; }
+
+        public Gadget Source { get; }
+
+        public Vector3 Where => new Vector3(0, (float)this.Value, 0);
     }
 }
 
