@@ -32,7 +32,7 @@ starMaterial.material.layerDescription = opaque;
 
 for (let i = 0; i < starCount; i++) {
   const azimuth = Math.random() * 2 * Math.PI;
-  const elevation = Math.random() * 1.2 - 0.2;
+  const elevation = Math.random() * 1.0 - 0.6;
   const radius = 150 + Math.random() * 100;
   const size = 0.2 + Math.random() * 0.4;
   entities.add(new Entity(`star_${i}`)
