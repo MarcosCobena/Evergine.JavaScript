@@ -467,7 +467,7 @@
   const state = {
     globals: null,
     pendingCode: null,
-    listeners: { error: [], log: [], ran: [] },
+    listeners: { error: [], log: [], ran: [], fps: [] },
   };
 
   function emit(kind, payload) {
@@ -534,6 +534,10 @@
     ready() {
       state.globals = buildGlobals();
       emit("ran", { ready: true });
+    },
+
+    fps(value) {
+      emit("fps", { fps: value });
     },
 
     sceneCreated(sceneJson) {

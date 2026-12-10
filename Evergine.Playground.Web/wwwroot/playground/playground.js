@@ -20,6 +20,7 @@
   const canvas = document.getElementById(CANVAS_ID);
   const consolePanel = document.getElementById("console");
   const statusLine = document.getElementById("status");
+  const fpsLabel = document.getElementById("fps");
   const examplesSelect = document.getElementById("examples");
   const autoRun = document.getElementById("auto");
 
@@ -86,6 +87,10 @@
       return;
     }
     setStatus(`Ran in ${info.milliseconds.toFixed(0)} ms`, "good");
+  });
+
+  Evergine.on("fps", ({ fps }) => {
+    fpsLabel.textContent = `${Math.round(fps)} FPS`;
   });
 
   // new Function puts two lines of its own and one of ours ("use strict") before the script.

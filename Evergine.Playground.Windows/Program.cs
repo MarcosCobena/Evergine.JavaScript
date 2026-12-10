@@ -30,6 +30,7 @@ namespace Evergine.Playground.Windows
             ConfigureGraphicsContext(application, window);
 
             Stopwatch clockTimer = Stopwatch.StartNew();
+            var fpsCounter = new FpsCounter();
             windowsSystem.Run(
                 () =>
                 {
@@ -42,6 +43,11 @@ namespace Evergine.Playground.Windows
 
                     application.UpdateFrame(gameTime);
                     application.DrawFrame(gameTime);
+
+                    if (fpsCounter.Tick(gameTime, out double fps))
+                    {
+                        window.Title = $"Evergine Playground - {fps:0} FPS";
+                    }
                 });
 
             application.Dispose();

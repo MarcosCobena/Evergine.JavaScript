@@ -73,6 +73,7 @@ namespace Evergine.Playground.Web
             ConfigureGraphicsContext(application, surface, canvasId);
 
             Stopwatch clockTimer = Stopwatch.StartNew();
+            var fpsCounter = new FpsCounter();
 
             windowsSystem.Run(
                 () =>
@@ -94,6 +95,11 @@ namespace Evergine.Playground.Web
                     }
                     catch (Exception error) when (ReportFrameFailure(error))
                     {
+                    }
+
+                    if (fpsCounter.Tick(gameTime, out double fps))
+                    {
+                        ReportFps(fps);
                     }
                 });
         }
@@ -198,6 +204,21 @@ namespace Evergine.Playground.Web
 
         [JSImport("globalThis._evergine_playground.behaviorEvent")]
         private static partial void BehaviorEventInScript(int scriptId, string eventName, double seconds);
+
+        [JSImport("globalThis._evergine_playground.fps")]
+        private static partial void FpsInScript(double fps);
+
+        private static void ReportFps(double fps)
+        {
+            try
+            {
+                FpsInScript(fps);
+            }
+            catch (System.Runtime.InteropServices.JavaScript.JSException error)
+            {
+                Warn("_evergine_playground.fps", error);
+            }
+        }
 
         private static void Warn(string function, Exception error)
         {

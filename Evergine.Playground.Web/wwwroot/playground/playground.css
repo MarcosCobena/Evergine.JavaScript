@@ -130,6 +130,20 @@ main {
     pointer-events: none;
 }
 
+#fps {
+    position: absolute;
+    left: 10px;
+    top: 8px;
+    min-width: 64px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.45);
+    color: rgba(255, 255, 255, 0.8);
+    font: 12px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+    text-align: right;
+    pointer-events: none;
+}
+
 #console {
     flex: 0 0 auto;
     max-height: 30%;
