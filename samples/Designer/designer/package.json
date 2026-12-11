@@ -1,0 +1,22 @@
+{
+  "name": "evergine-designer",
+  "private": true,
+  "description": "A Tinkercad-like designer whose 3D side is all TypeScript on top of Evergine.",
+  "type": "module",
+  "scripts": {
+    "engine": "dotnet publish ../Evergine.Designer.Web -c Debug -p:BlazorEnableCompression=false -o .engine",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
