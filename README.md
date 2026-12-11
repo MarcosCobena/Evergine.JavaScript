@@ -25,7 +25,7 @@ The script sees the engine's own types and members (in camelCase): every object 
 | `Evergine.Playground.Web` | The Blazor WebAssembly app: the page, the editor and the examples, on top of `Evergine.JavaScript.Web`. |
 | `Evergine.Playground.Windows` | A DirectX 12 desktop launcher, so the project opens in Evergine Studio. It starts the application with no scene. |
 
-As in the Evergine templates, there is one solution per profile, each with the libraries, the tests and that profile's project: `Evergine.Playground.Web.sln` and `Evergine.Playground.Windows.sln`, the one Evergine Studio opens.
+As in the Evergine templates, there is one solution per profile, each with the libraries, the tests and that profile's project: `Evergine.Playground.Web.sln` and `Evergine.Playground.Windows.sln`, the one Evergine Studio opens. The bridge has a solution of its own, `Evergine.JavaScript.sln`, with its projects and its tests and nothing of the playground.
 
 It depends only on the public Evergine packages from nuget.org.
 
@@ -44,9 +44,10 @@ Then open http://localhost:5090.
 
 ## Test it
 
-The C# side, with xUnit:
+The bridge's C# side and the playground, with xUnit:
 
 ```
+dotnet test Evergine.JavaScript.sln
 dotnet test Evergine.Playground.Web.sln
 ```
 

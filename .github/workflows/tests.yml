@@ -26,7 +26,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: lts/*
-      - name: Test the C# side
+      - name: Test the bridge's C# side
+        run: dotnet test Evergine.JavaScript.sln
+      - name: Test the playground
         run: dotnet test Evergine.Playground.Web.sln
       # Builds Evergine.JavaScript.TestHost and runs the bridge's JavaScript against it in Node.
       - name: Test the JavaScript API

@@ -11,6 +11,8 @@ It is made of two projects:
 | `Evergine.JavaScript` | The bridge itself, `ScriptHost`. It takes calls as names and JSON text, knows nothing about the browser and is tested on the desktop. |
 | `Evergine.JavaScript.Web` | The doors between a page and `ScriptHost` (`JavaScriptBridge`), and the JavaScript that uses them, `evergine-javascript.js`, with its declarations, `evergine-javascript.d.ts`. |
 
+Both, with their tests, are in `Evergine.JavaScript.sln`, at the root of the repository.
+
 The [playground](../README.md) is a complete example of its use: [`Program.cs`](../Evergine.Playground.Web/Program.cs) and [`playground.js`](../Evergine.Playground.Web/wwwroot/playground/playground.js).
 
 ## Add it to an application
