@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<OutputType>Exe</OutputType>
+		<RootNamespace>Evergine.Designer.Web</RootNamespace>
+		<AssemblyName>Evergine.Designer.Web</AssemblyName>
+		<DefineConstants>WASM</DefineConstants>
+		<WasmAllowUndefinedSymbols>True</WasmAllowUndefinedSymbols>
+		<!-- [JSExport] and [JSImport] generate unsafe code. -->
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<!--
+			The designer reaches the engine by reflection, by type and member names the trimmer cannot see. A trimmed
+			build has to keep the whole of every assembly it may name: link-descriptor.xml does that.
+		-->
+		<PublishTrimmed Condition="'$(Configuration)' == 'Debug'">false</PublishTrimmed>
+		<PublishTrimmed Condition="'$(Configuration)' == 'Release'">true</PublishTrimmed>
+		<BlazorEnableCompression Condition="'$(Configuration)' == 'Debug'">false</BlazorEnableCompression>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<RunAOTCompilation>true</RunAOTCompilation>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<EvergineProjectFilePath>$(MSBuildThisFileDirectory)..\Evergine.Designer.weproj</EvergineProjectFilePath>
+		<EvergineAssetContent>$(MSBuildThisFileDirectory)..\Content</EvergineAssetContent>
+		<EvergineProfileName>Web</EvergineProfileName>
+		<GenerateEvergineContent>False</GenerateEvergineContent>
+		<GenerateEvergineAssets>True</GenerateEvergineAssets>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<TrimmerRootDescriptor Include="link-descriptor.xml" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.13" />
+		<PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.13" PrivateAssets="all" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Evergine.OpenGL" Version="2026.11.12.445" />
+		<!-- Materials are built by the designer's TypeScript, so the effect permutations they need are not known when the content is exported. -->
+		<PackageReference Include="Evergine.HLSLEverywhere" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Serialization.Converters" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Targets" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Targets.Web" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Web" Version="2026.11.12.445" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\Evergine.JavaScript.Web\Evergine.JavaScript.Web.csproj" />
+		<ProjectReference Include="..\Evergine.Designer\Evergine.Designer.csproj" />
+	</ItemGroup>
+
+</Project>

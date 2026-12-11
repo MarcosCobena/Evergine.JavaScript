@@ -34,3 +34,14 @@ jobs:
       - name: Test the JavaScript API
         working-directory: Evergine.JavaScript.Web/tests
         run: npm test
+      - name: Build the designer
+        run: |
+          dotnet build samples/Designer/Evergine.Designer.Web.sln
+          dotnet build samples/Designer/Evergine.Designer.Windows.sln
+      # The designer's TypeScript needs no engine to be type-checked and tested.
+      - name: Test the designer
+        working-directory: samples/Designer/designer
+        run: |
+          npm ci
+          npm run typecheck
+          npm test

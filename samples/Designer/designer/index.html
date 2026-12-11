@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Evergine Designer</title>
+</head>
+<body>
+    <header>
+        <div class="brand">Evergine <span>Designer</span></div>
+        <div class="help">Left: select and drag · Right: orbit · Shift+right or middle: pan · Wheel: zoom · Del: delete · Ctrl+D: duplicate</div>
+        <div id="status" class="status">Starting…</div>
+    </header>
+
+    <main>
+        <section id="stage">
+            <canvas id="evergine-canvas" tabindex="1"></canvas>
+        </section>
+        <aside>
+            <h2>Shapes</h2>
+            <div id="palette" class="palette"></div>
+            <h2>Inspector</h2>
+            <div id="inspector"></div>
+        </aside>
+    </main>
+
+    <!-- The engine, built with `npm run engine`: Blazor's loader, the content downloader, Evergine's web helpers and the bridge. -->
+    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
+    <script src="assets.js"></script>
+    <script src="evergine.js"></script>
+    <script src="_content/Evergine.JavaScript.Web/evergine-javascript.js"></script>
+    <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
