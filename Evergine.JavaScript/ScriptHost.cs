@@ -10,7 +10,7 @@ using Evergine.Components.Graphics3D;
 using Evergine.Framework;
 using Evergine.Mathematics;
 
-namespace Evergine.Playground
+namespace Evergine.JavaScript
 {
     /// <summary>
     /// Everything a script can ask of the engine.
@@ -42,16 +42,21 @@ namespace Evergine.Playground
         private readonly ValueMarshaller marshaller;
         private readonly MemberInvoker invoker;
         private readonly IScriptCallbacks callbacks;
-        private readonly Action<Scene> navigate;
+        private readonly Action<Action<Scene>> requestScene;
         private readonly Dictionary<int, Subscription> subscriptions = new Dictionary<int, Subscription>();
+
+        private int resetGeneration;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ScriptHost"/> class.
         /// </summary>
         /// <param name="callbacks">How the engine calls the script.</param>
-        /// <param name="navigate">How a new scene is put on screen.</param>
-        public ScriptHost(IScriptCallbacks callbacks, Action<Scene> navigate)
-            : this(callbacks, navigate, DefaultAssemblies)
+        /// <param name="requestScene">
+        /// How the application is asked for a new, empty scene. It gets what to call with the scene once the scene
+        /// is built and entities can be added: that is where the script runs.
+        /// </param>
+        public ScriptHost(IScriptCallbacks callbacks, Action<Action<Scene>> requestScene)
+            : this(callbacks, requestScene, DefaultAssemblies)
         {
         }
 
@@ -59,12 +64,15 @@ namespace Evergine.Playground
         /// Initializes a new instance of the <see cref="ScriptHost"/> class.
         /// </summary>
         /// <param name="callbacks">How the engine calls the script.</param>
-        /// <param name="navigate">How a new scene is put on screen.</param>
+        /// <param name="requestScene">
+        /// How the application is asked for a new, empty scene. It gets what to call with the scene once the scene
+        /// is built and entities can be added: that is where the script runs.
+        /// </param>
         /// <param name="assemblies">The assemblies a script may use types from.</param>
-        public ScriptHost(IScriptCallbacks callbacks, Action<Scene> navigate, IEnumerable<Assembly> assemblies)
+        public ScriptHost(IScriptCallbacks callbacks, Action<Action<Scene>> requestScene, IEnumerable<Assembly> assemblies)
         {
             this.callbacks = callbacks;
-            this.navigate = navigate;
+            this.requestScene = requestScene;
             this.types = new ScriptTypeResolver(assemblies);
             this.marshaller = new ValueMarshaller(this.registry, this.types);
             this.invoker = new MemberInvoker(this.marshaller);
@@ -86,6 +94,16 @@ namespace Evergine.Playground
         /// Gets how many engine objects the script can currently refer to.
         /// </summary>
         public int HandleCount => this.registry.Count;
+
+        /// <summary>
+        /// Gives the answer of a call that failed, which the script throws as an <c>EvergineError</c>.
+        /// </summary>
+        /// <param name="message">What went wrong, worded for the person who wrote the script.</param>
+        /// <returns>The answer.</returns>
+        public static string Failure(string message)
+        {
+            return new JsonObject { ["ok"] = false, ["error"] = message }.ToJsonString();
+        }
 
         /// <summary>
         /// Describes a type.
@@ -313,9 +331,13 @@ namespace Evergine.Playground
         }
 
         /// <summary>
-        /// Throws away everything the previous run of the script made and asks for a new, empty scene. The script
-        /// runs again when that scene is built, through <see cref="IScriptCallbacks.SceneCreated"/>.
+        /// Throws away everything the previous run of the script made and asks the application for a new, empty
+        /// scene. The script runs again when that scene is built, through <see cref="IScriptCallbacks.SceneCreated"/>.
         /// </summary>
+        /// <remarks>
+        /// Only the scene of the latest reset reaches the script: one asked for by a reset that another has since
+        /// superseded is ignored when it arrives, whether or not the application cancelled it.
+        /// </remarks>
         /// <returns>The answer.</returns>
         public string Reset()
         {
@@ -328,7 +350,14 @@ namespace Evergine.Playground
 
                 this.subscriptions.Clear();
                 this.registry.Clear();
-                this.navigate(new PlaygroundScene(scene => this.callbacks.SceneCreated(this.marshaller.ToJson(scene).ToJsonString())));
+                int generation = ++this.resetGeneration;
+                this.requestScene(scene =>
+                {
+                    if (generation == this.resetGeneration)
+                    {
+                        this.callbacks.SceneCreated(this.marshaller.ToJson(scene).ToJsonString());
+                    }
+                });
                 return null;
             });
         }
@@ -378,8 +407,7 @@ namespace Evergine.Playground
             }
             catch (Exception error)
             {
-                string message = error is ScriptException ? error.Message : $"{error.GetType().Name}: {error.Message}";
-                return new JsonObject { ["ok"] = false, ["error"] = message }.ToJsonString();
+                return Failure(error is ScriptException ? error.Message : $"{error.GetType().Name}: {error.Message}");
             }
 
             return value == null ? Done : new JsonObject { ["ok"] = true, ["value"] = value }.ToJsonString();

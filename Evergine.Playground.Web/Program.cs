@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices.JavaScript;
+using System.Runtime.Versioning;
 using System.Text.Json.Serialization;
 using Evergine.Common.Graphics;
 using Evergine.Framework;
 using Evergine.Framework.Graphics;
 using Evergine.Framework.Services;
+using Evergine.JavaScript.Web;
 using Evergine.OpenGL;
 using Evergine.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
@@ -19,17 +21,9 @@ namespace Evergine.Playground.Web
     /// </summary>
     /// <remarks>
     /// The page starts the runtime and calls <see cref="Run"/> with the canvas. From then on the page drives the
-    /// engine only through the exported methods below, which are thin doors into <see cref="ScriptHost"/>.
-    /// They are called synchronously and, with no threads in a browser, always between two frames, so they can
-    /// touch the scene directly.
-    /// <para>
-    /// The script calls them several times per entity and per frame, so they go through
-    /// <see cref="JSExportAttribute"/> and the callbacks through <see cref="JSImportAttribute"/>: numbers and
-    /// text cross as they are. <see cref="JSInvokableAttribute"/> would turn every argument and every answer
-    /// into JSON first, and System.Text.Json is slow enough in the browser's interpreter to make that the
-    /// largest cost of a call.
-    /// </para>
+    /// engine through <see cref="JavaScriptBridge"/>, and every scene it asks for is a <see cref="PlaygroundScene"/>.
     /// </remarks>
+    [SupportedOSPlatform("browser")]
     public partial class Program
     {
         private const string AssemblyName = "Evergine.Playground.Web";
@@ -39,7 +33,6 @@ namespace Evergine.Playground.Web
         private static Evergine.Web.WebAssembly wasm;
         private static WindowsSystem windowsSystem;
         private static PlaygroundApplication application;
-        private static ScriptHost host;
         private static bool frameFailureReported;
 
         /// <summary>
@@ -63,7 +56,7 @@ namespace Evergine.Playground.Web
             Trace.AutoFlush = true;
 
             application = new PlaygroundApplication();
-            host = new ScriptHost(new WebCallbacks(), application.Navigate);
+            JavaScriptBridge.Start(ready => application.Navigate(new PlaygroundScene(ready)));
 
             windowsSystem = new WebWindowsSystem();
             application.Container.RegisterInstance(windowsSystem);
@@ -117,54 +110,6 @@ namespace Evergine.Playground.Web
             }
         }
 
-        [JSExport]
-        public static string Describe(string typeName) => host.Describe(typeName);
-
-        [JSExport]
-        public static string Create(string typeName, string argsJson, string initJson) => host.Create(typeName, argsJson, initJson);
-
-        [JSExport]
-        public static string CreateBehavior(int scriptId) => host.CreateBehavior(scriptId);
-
-        [JSExport]
-        public static string Get(int handle, string member) => host.Get(handle, member);
-
-        [JSExport]
-        public static string Set(int handle, string member, string valueJson) => host.Set(handle, member, valueJson);
-
-        [JSExport]
-        public static string SetNumber(int handle, string member, double value) => host.SetNumber(handle, member, value);
-
-        [JSExport]
-        public static string SetBoolean(int handle, string member, bool value) => host.SetBoolean(handle, member, value);
-
-        [JSExport]
-        public static string SetStruct(int handle, string member, string structType, double[] components) => host.SetStruct(handle, member, structType, components);
-
-        [JSExport]
-        public static string Call(int handle, string method, string argsJson) => host.Call(handle, method, argsJson);
-
-        [JSExport]
-        public static string GetStatic(string typeName, string member) => host.GetStatic(typeName, member);
-
-        [JSExport]
-        public static string SetStatic(string typeName, string member, string valueJson) => host.SetStatic(typeName, member, valueJson);
-
-        [JSExport]
-        public static string CallStatic(string typeName, string method, string argsJson) => host.CallStatic(typeName, method, argsJson);
-
-        [JSExport]
-        public static string Subscribe(int handle, string eventName, int listenerId) => host.Subscribe(handle, eventName, listenerId);
-
-        [JSExport]
-        public static string Unsubscribe(int listenerId) => host.Unsubscribe(listenerId);
-
-        [JSExport]
-        public static string Release(int handle) => host.Release(handle);
-
-        [JSExport]
-        public static string Reset() => host.Reset();
-
         private static bool ReportFrameFailure(Exception error)
         {
             if (!frameFailureReported)
@@ -205,15 +150,6 @@ namespace Evergine.Playground.Web
             application.Container.RegisterInstance(graphicsContext);
         }
 
-        [JSImport("globalThis._evergine_playground.sceneCreated")]
-        private static partial void SceneCreatedInScript(string sceneJson);
-
-        [JSImport("globalThis._evergine_playground.behaviorEvent")]
-        private static partial void BehaviorEventInScript(int scriptId, string eventName, double seconds);
-
-        [JSImport("globalThis._evergine_playground.event")]
-        private static partial void EventInScript(int listenerId, string argsJson);
-
         [JSImport("globalThis._evergine_playground.fps")]
         private static partial void FpsInScript(double fps);
 
@@ -232,45 +168,6 @@ namespace Evergine.Playground.Web
         private static void Warn(string function, Exception error)
         {
             Console.WriteLine($"WARNING: function {function}: {error.Message}");
-        }
-
-        private class WebCallbacks : IScriptCallbacks
-        {
-            public void SceneCreated(string sceneJson)
-            {
-                try
-                {
-                    SceneCreatedInScript(sceneJson);
-                }
-                catch (System.Runtime.InteropServices.JavaScript.JSException error)
-                {
-                    Warn("_evergine_playground.sceneCreated", error);
-                }
-            }
-
-            public void BehaviorEvent(int scriptId, string eventName, double seconds)
-            {
-                try
-                {
-                    BehaviorEventInScript(scriptId, eventName, seconds);
-                }
-                catch (System.Runtime.InteropServices.JavaScript.JSException error)
-                {
-                    Warn("_evergine_playground.behaviorEvent", error);
-                }
-            }
-
-            public void Event(int listenerId, string argsJson)
-            {
-                try
-                {
-                    EventInScript(listenerId, argsJson);
-                }
-                catch (System.Runtime.InteropServices.JavaScript.JSException error)
-                {
-                    Warn("_evergine_playground.event", error);
-                }
-            }
         }
 
         private class WasmHost : IWasmHostConfiguration

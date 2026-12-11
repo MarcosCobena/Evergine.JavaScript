@@ -1,6 +1,6 @@
 using System;
 
-namespace Evergine.Playground
+namespace Evergine.JavaScript
 {
     /// <summary>
     /// A mistake in a script, worded for the person who wrote the script rather than for whoever reads the engine.

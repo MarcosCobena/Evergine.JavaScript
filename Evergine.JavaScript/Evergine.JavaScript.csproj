@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+	</PropertyGroup>
+
+	<!--
+		Everything a script's JavaScript reaches goes through here, and nothing in here knows it is running in a
+		browser: the calls come in as names and JSON text, and the only way back to the script is IScriptCallbacks.
+		That is what lets the whole bridge be tested on the desktop without a page.
+	-->
+	<ItemGroup>
+		<PackageReference Include="Evergine.Common" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Components" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Framework" Version="2026.11.12.445" />
+		<PackageReference Include="Evergine.Mathematics" Version="2026.11.12.445" />
+	</ItemGroup>
+
+</Project>

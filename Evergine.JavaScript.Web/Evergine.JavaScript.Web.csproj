@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<!-- [JSExport] and [JSImport] generate unsafe code. -->
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
+
+	<!--
+		The doors between a page's JavaScript and ScriptHost, and the JavaScript that uses them. The scripts in
+		wwwroot are served to the application that references this project at _content/Evergine.JavaScript.Web/.
+	-->
+	<ItemGroup>
+		<SupportedPlatform Include="browser" />
+	</ItemGroup>
+
+	<!-- The tests of the JavaScript API run in Node, from their own folder; they are not part of the library. -->
+	<ItemGroup>
+		<Content Remove="tests\**" />
+		<None Remove="tests\**" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Evergine.JavaScript\Evergine.JavaScript.csproj" />
+	</ItemGroup>
+
+</Project>

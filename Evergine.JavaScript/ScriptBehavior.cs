@@ -1,7 +1,7 @@
 using System;
 using Evergine.Framework;
 
-namespace Evergine.Playground
+namespace Evergine.JavaScript
 {
     /// <summary>
     /// The engine side of a behavior written in the script.

@@ -7,19 +7,19 @@ using Evergine.Framework;
 using Evergine.Mathematics;
 using Xunit;
 
-namespace Evergine.Playground.Tests
+namespace Evergine.JavaScript.Tests
 {
     public class ScriptHostTests
     {
         private const string Vector3Json = "{\"$s\":\"Evergine.Mathematics.Vector3\",\"v\":{\"x\":1,\"y\":2,\"z\":3}}";
 
         private readonly RecordingCallbacks callbacks = new RecordingCallbacks();
-        private readonly List<Scene> navigated = new List<Scene>();
+        private readonly List<Action<Scene>> requestedScenes = new List<Action<Scene>>();
         private readonly ScriptHost host;
 
         public ScriptHostTests()
         {
-            this.host = new ScriptHost(this.callbacks, this.navigated.Add, ScriptHost.DefaultAssemblies.Append(typeof(ScriptHostTests).Assembly));
+            this.host = new ScriptHost(this.callbacks, this.requestedScenes.Add, ScriptHost.DefaultAssemblies.Append(typeof(ScriptHostTests).Assembly));
         }
 
         [Fact]
@@ -428,11 +428,42 @@ namespace Evergine.Playground.Tests
         }
 
         [Fact]
-        public void Reset_NavigatesToAPlaygroundScene()
+        public void Reset_AsksTheApplicationForANewScene()
         {
             this.host.Reset();
 
-            Assert.IsType<PlaygroundScene>(this.navigated.Single());
+            Assert.Single(this.requestedScenes);
+        }
+
+        [Fact]
+        public void Reset_HandsTheBuiltSceneToTheScript()
+        {
+            this.host.Reset();
+            this.requestedScenes.Single()(new EmptyScene());
+
+            JsonNode scene = JsonNode.Parse(this.callbacks.Scenes.Single());
+            Assert.Equal(typeof(EmptyScene).FullName, (string)scene["$t"]);
+        }
+
+        [Fact]
+        public void Reset_WhenAnotherResetFollows_IgnoresTheSceneOfTheFirst()
+        {
+            this.host.Reset();
+            this.host.Reset();
+            this.requestedScenes[0](new EmptyScene());
+
+            Assert.Empty(this.callbacks.Scenes);
+        }
+
+        [Fact]
+        public void Reset_WhenAnotherResetFollows_HandsTheSceneOfTheLast()
+        {
+            this.host.Reset();
+            this.host.Reset();
+            this.requestedScenes[0](new EmptyScene());
+            this.requestedScenes[1](new EmptyScene());
+
+            Assert.Single(this.callbacks.Scenes);
         }
 
         private static JsonNode Value(string answer)
@@ -451,8 +482,11 @@ namespace Evergine.Playground.Tests
         {
             public List<(int Listener, string ArgsJson)> Events { get; } = new List<(int Listener, string ArgsJson)>();
 
+            public List<string> Scenes { get; } = new List<string>();
+
             public void SceneCreated(string sceneJson)
             {
+                this.Scenes.Add(sceneJson);
             }
 
             public void BehaviorEvent(int scriptId, string eventName, double seconds)
@@ -463,6 +497,13 @@ namespace Evergine.Playground.Tests
             {
                 this.Events.Add((listenerId, argsJson));
             }
+        }
+    }
+
+    public class EmptyScene : Scene
+    {
+        protected override void CreateScene()
+        {
         }
     }
 
@@ -542,7 +583,7 @@ namespace Evergine.Playground.Tests
     }
 }
 
-namespace Evergine.Playground.Tests.Other
+namespace Evergine.JavaScript.Tests.Other
 {
     public static class Ambiguous
     {

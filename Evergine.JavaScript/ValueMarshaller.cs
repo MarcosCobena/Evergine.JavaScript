@@ -10,7 +10,7 @@ using System.Text.Json.Nodes;
 using Evergine.Common.Graphics;
 using Evergine.Mathematics;
 
-namespace Evergine.Playground
+namespace Evergine.JavaScript
 {
     /// <summary>
     /// Turns engine values into the JSON a script receives, and the JSON a script sends into engine values.

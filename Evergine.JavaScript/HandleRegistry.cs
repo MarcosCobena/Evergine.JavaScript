@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Evergine.Playground
+namespace Evergine.JavaScript
 {
     /// <summary>
     /// Hands out the numbers a script uses to refer to engine objects.
