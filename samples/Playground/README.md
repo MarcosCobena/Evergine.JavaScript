@@ -2,7 +2,7 @@
 
 Drive a running [Evergine](https://evergine.com/) web app from JavaScript. The page runs the engine on WebGL 2 on the left and an editor on the right; every time the code changes, the scene is built again from it.
 
-Try it at https://marcoscobena.github.io/Evergine.JavaScript/.
+Try it at https://marcoscobena.github.io/Evergine.JavaScript/Playground/.
 
 ```js
 const assets = scene.managers.assetSceneManager;

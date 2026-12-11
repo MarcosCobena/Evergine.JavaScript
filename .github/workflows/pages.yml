@@ -34,12 +34,14 @@ jobs:
       # GitHub Pages does not serve the precompressed .br and .gz files.
       - name: Publish
         run: dotnet publish samples/Playground/Evergine.Playground.Web -c Release -p:BlazorEnableCompression=false -o publish
+      - name: Lay out the site
+        run: Move-Item publish/wwwroot pages/Playground
       - name: Set up Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: publish/wwwroot
+          path: pages
   deploy:
     environment:
       name: github-pages

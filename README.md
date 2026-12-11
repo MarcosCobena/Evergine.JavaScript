@@ -8,7 +8,7 @@ const effect = assets.load(Effect, DefaultResourcesIDs.standardEffectID);
 // ...
 ```
 
-To use it in an application, see [its documentation](Evergine.JavaScript.Web/README.md). The [playground](samples/Playground/README.md), a page with the engine on one side and an editor on the other, is a complete example: try it at https://marcoscobena.github.io/Evergine.JavaScript/.
+To use it in an application, see [its documentation](Evergine.JavaScript.Web/README.md). The [playground](samples/Playground/README.md), a page with the engine on one side and an editor on the other, is a complete example: try it at https://marcoscobena.github.io/Evergine.JavaScript/Playground/.
 
 ## Projects
 
