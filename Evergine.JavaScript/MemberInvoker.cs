@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Evergine.Framework;
 
-namespace Evergine.Playground
+namespace Evergine.JavaScript
 {
     /// <summary>
     /// Reads, writes and calls members of engine types by the names a script uses.

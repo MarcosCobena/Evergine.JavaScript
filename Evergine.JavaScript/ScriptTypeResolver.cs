@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
-namespace Evergine.Playground
+namespace Evergine.JavaScript
 {
     /// <summary>
     /// Finds engine types by the name a script gives them.

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 
-namespace Evergine.Playground
+namespace Evergine.JavaScript
 {
     /// <summary>
     /// What a call to a method with <c>out</c> or <c>ref</c> parameters gives back to the script.

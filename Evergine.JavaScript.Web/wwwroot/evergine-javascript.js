@@ -1,6 +1,6 @@
 // The JavaScript face of Evergine. Every engine object a script touches is a Proxy over a handle held by the
 // C# side (ScriptHost); reading a property, writing one or calling a method becomes one synchronous call into
-// .NET, through the methods Program exports with [JSExport]. Nothing here knows about any particular
+// .NET, through the methods JavaScriptBridge exports with [JSExport]. Nothing here knows about any particular
 // component: the members of a type are asked for once (Describe) and the proxy is built from that, so the
 // whole public C# API is there, in camelCase.
 //
@@ -14,7 +14,7 @@
 (function () {
   "use strict";
 
-  const ASSEMBLY = "Evergine.Playground.Web";
+  const ASSEMBLY = "Evergine.JavaScript.Web";
   const HANDLE = Symbol("evergine.handle");
   const TYPE_NAME = Symbol("evergine.typeName");
 
@@ -480,7 +480,7 @@
     }
 
     get engine() {
-      return proxyFor(this[HANDLE], "Evergine.Playground.ScriptBehavior");
+      return proxyFor(this[HANDLE], "Evergine.JavaScript.ScriptBehavior");
     }
 
     get owner() {
@@ -506,65 +506,36 @@
   };
 
   // ---------------------------------------------------------------------------------------------------------
-  // Running scripts
+  // Scenes and errors
   // ---------------------------------------------------------------------------------------------------------
 
-  const commonTypes = [
-    "Entity", "Transform3D", "Camera3D", "FreeCamera3D", "DirectionalLight", "PointLight", "SpotLight",
-    "MaterialComponent", "MeshRenderer", "CubeMesh", "SphereMesh", "PlaneMesh", "CylinderMesh", "ConeMesh",
-    "CapsuleMesh", "TorusMesh", "TeapotMesh", "PyramidMesh", "Spinner", "StandardMaterial", "Material",
-    "Effect", "RenderLayerDescription", "DefaultResourcesIDs", "MathHelper", "Font", "HorizontalAlignment", "Text3DMesh", "Text3DRenderer",
-    "PhysicsManager", "RigidBody", "StaticBody", "BoxCollider", "SphereCollider", "CapsuleCollider",
-    "CylinderCollider", "PlaneCollider", "HingeConstraint", "DistanceConstraint", "PointConstraint",
-    "FixedConstraint", "CollisionCategory", "MotionQuality", "MotorMode", "HeightFieldCollider",
-    "WheeledVehicleController", "VehicleWheel",
-  ];
+  let pendingScene = null;
+  const errorListeners = [];
 
-  const state = {
-    globals: null,
-    pendingCode: null,
-    listeners: { error: [], log: [], ran: [], fps: [] },
-  };
-
-  function emit(kind, payload) {
-    for (const listener of state.listeners[kind]) {
-      listener(payload);
-    }
-  }
-
-  function buildGlobals() {
-    const globals = { Vector2, Vector3, Vector4, Quaternion, Color, Behavior, Evergine: api };
-    for (const name of commonTypes) {
-      try {
-        globals[name] = type(name);
-      } catch (error) {
-        console.warn(`Evergine playground: '${name}' is not available: ${error.message}`);
-      }
-    }
-    return globals;
-  }
-
+  // Errors raised where no caller can catch them: in a behavior, in an event listener or while the scene is built.
   function reportError(error, where) {
-    emit("error", { error, where });
+    for (const listener of errorListeners) {
+      listener({ error, where });
+    }
   }
 
   const api = {
     EvergineError,
 
-    // Finds the methods Program exports. The page calls it once the .NET runtime has started.
+    // Finds the methods JavaScriptBridge exports. Call it once the .NET runtime has started.
     async connect() {
       const exports = await Blazor.runtime.getAssemblyExports(ASSEMBLY + ".dll");
-      bridge = exports.Evergine.Playground.Web.Program;
+      bridge = exports.Evergine.JavaScript.Web.JavaScriptBridge;
     },
 
     type,
     Behavior,
     Vector2, Vector3, Vector4, Quaternion, Color,
 
-    // Runs a script against a fresh scene. The scene is rebuilt on the engine's next frame, and the script
-    // runs then, as CreateScene would in C#.
-    run(code) {
-      state.pendingCode = code;
+    // Throws away every object, listener and behavior made so far and asks the application for a new, empty
+    // scene. onScene gets it on the engine's next frame, once entities can be added, as CreateScene would in C#.
+    reset(onScene) {
+      pendingScene = onScene;
       behaviors.clear();
       proxies.clear();
       listeners.clear();
@@ -576,44 +547,31 @@
       }
     },
 
+    // The only kind is "error": `{ error, where }`, where is "reset", "scene", "<Behavior>.<method>" or
+    // "<event> listener".
     on(kind, listener) {
-      state.listeners[kind].push(listener);
-    },
-
-    get globalNames() {
-      return Object.keys(state.globals || {});
+      if (kind !== "error") {
+        throw new EvergineError(`There is no '${kind}' to listen to.`);
+      }
+      errorListeners.push(listener);
     },
   };
 
   window.Evergine = api;
 
-  // Called by the C# side; see Program.WebCallbacks.
-  window._evergine_playground = {
-    ready() {
-      state.globals = buildGlobals();
-      emit("ran", { ready: true });
-    },
-
-    fps(value) {
-      emit("fps", { fps: value });
-    },
-
+  // Called by the C# side; see JavaScriptBridge.WebCallbacks.
+  window._evergine_javascript = {
     sceneCreated(sceneJson) {
-      const scene = fromWire(JSON.parse(sceneJson));
-      const code = state.pendingCode;
-      if (code === null) {
+      const onScene = pendingScene;
+      pendingScene = null;
+      if (typeof onScene !== "function") {
         return;
       }
-      const names = Object.keys(state.globals).concat("scene");
-      const values = Object.values(state.globals).concat(scene);
-      const started = performance.now();
       try {
-        new Function(...names, `"use strict";\n${code}`)(...values);
+        onScene(fromWire(JSON.parse(sceneJson)));
       } catch (error) {
-        reportError(error, "script");
-        return;
+        reportError(error, "scene");
       }
-      emit("ran", { milliseconds: performance.now() - started });
     },
 
     behaviorEvent(scriptId, eventName, seconds) {
@@ -640,10 +598,6 @@
       } catch (error) {
         reportError(error, `${subscription.name} listener`);
       }
-    },
-
-    frameFailed(message) {
-      reportError(new EvergineError(message), "frame");
     },
   };
 })();

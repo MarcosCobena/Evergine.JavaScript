@@ -1,4 +1,4 @@
-namespace Evergine.Playground
+namespace Evergine.JavaScript
 {
     /// <summary>
     /// The only ways the engine calls the script.

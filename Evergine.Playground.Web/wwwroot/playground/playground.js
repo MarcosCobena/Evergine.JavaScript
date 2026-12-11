@@ -8,6 +8,7 @@
   const CANVAS_ID = "evergine-canvas";
   const RUN_DELAY_MS = 600;
   const MONACO_BASE = "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min";
+  const DECLARATIONS = ["_content/Evergine.JavaScript.Web/evergine-javascript.d.ts", "playground/playground.d.ts"];
 
   const EXAMPLES = [
     { file: "hello-cube.js", name: "Hello cube" },
@@ -76,25 +77,13 @@
     };
   }
 
-  Evergine.on("error", ({ error, where }) => {
+  Evergine.on("error", ({ error, where }) => reportError(error, where));
+
+  function reportError(error, where) {
     const location = lineOf(error);
     print("error", [`${where === "script" ? "Error" : `Error in ${where}`}${location}: ${error.message}`]);
     setStatus(error.message, "bad");
-  });
-
-  Evergine.on("ran", (info) => {
-    if (info.ready) {
-      engineRunning = true;
-      setStatus("Engine ready", "good");
-      runNow();
-      return;
-    }
-    setStatus(`Ran in ${info.milliseconds.toFixed(0)} ms`, "good");
-  });
-
-  Evergine.on("fps", ({ fps }) => {
-    fpsLabel.textContent = `${Math.round(fps)} FPS`;
-  });
+  }
 
   // new Function puts two lines of its own and one of ours ("use strict") before the script.
   function lineOf(error) {
@@ -235,13 +224,15 @@
     window.require.config({ paths: { vs: `${MONACO_BASE}/vs` } });
     await new Promise((resolve, reject) => window.require(["vs/editor/editor.main"], resolve, reject));
 
-    const declarations = await (await fetch("playground/evergine.d.ts")).text();
     monaco.languages.typescript.javascriptDefaults.setCompilerOptions({
       target: monaco.languages.typescript.ScriptTarget.ES2020,
       allowNonTsExtensions: true,
       checkJs: false,
     });
-    monaco.languages.typescript.javascriptDefaults.addExtraLib(declarations, "file:///evergine.d.ts");
+    for (const declarations of DECLARATIONS) {
+      const text = await (await fetch(declarations)).text();
+      monaco.languages.typescript.javascriptDefaults.addExtraLib(text, `file:///${declarations.split("/").pop()}`);
+    }
 
     const host = document.getElementById("editor");
     const fallbackValue = fallbackArea ? fallbackArea.value : code;
@@ -266,6 +257,49 @@
   // Running
   // ---------------------------------------------------------------------------------------------------------
 
+  // What a script sees without asking for it, as playground.d.ts declares it.
+  const COMMON_TYPES = [
+    "Entity", "Transform3D", "Camera3D", "FreeCamera3D", "DirectionalLight", "PointLight", "SpotLight",
+    "MaterialComponent", "MeshRenderer", "CubeMesh", "SphereMesh", "PlaneMesh", "CylinderMesh", "ConeMesh",
+    "CapsuleMesh", "TorusMesh", "TeapotMesh", "PyramidMesh", "Spinner", "StandardMaterial", "Material",
+    "Effect", "RenderLayerDescription", "DefaultResourcesIDs", "MathHelper", "Font", "HorizontalAlignment", "Text3DMesh", "Text3DRenderer",
+    "PhysicsManager", "RigidBody", "StaticBody", "BoxCollider", "SphereCollider", "CapsuleCollider",
+    "CylinderCollider", "PlaneCollider", "HingeConstraint", "DistanceConstraint", "PointConstraint",
+    "FixedConstraint", "CollisionCategory", "MotionQuality", "MotorMode", "HeightFieldCollider",
+    "WheeledVehicleController", "VehicleWheel",
+  ];
+
+  let globals = null;
+
+  function buildGlobals() {
+    const { Vector2, Vector3, Vector4, Quaternion, Color, Behavior } = Evergine;
+    const built = { Vector2, Vector3, Vector4, Quaternion, Color, Behavior, Evergine };
+    for (const name of COMMON_TYPES) {
+      try {
+        built[name] = Evergine.type(name);
+      } catch (error) {
+        console.warn(`Evergine playground: '${name}' is not available: ${error.message}`);
+      }
+    }
+    return built;
+  }
+
+  // The script runs against a fresh scene, on the engine's next frame, as CreateScene would in C#.
+  function runScript(code) {
+    Evergine.reset((scene) => {
+      const names = Object.keys(globals).concat("scene");
+      const values = Object.values(globals).concat(scene);
+      const started = performance.now();
+      try {
+        new Function(...names, `"use strict";\n${code}`)(...values);
+      } catch (error) {
+        reportError(error, "script");
+        return;
+      }
+      setStatus(`Ran in ${(performance.now() - started).toFixed(0)} ms`, "good");
+    });
+  }
+
   function runNow() {
     clearTimeout(runTimer);
     if (!engineRunning) {
@@ -273,7 +307,7 @@
     }
     consolePanel.textContent = "";
     setStatus("Running…");
-    Evergine.run(getCode());
+    runScript(getCode());
   }
 
   document.getElementById("run").addEventListener("click", runNow);
@@ -392,6 +426,24 @@
       console.warn("The code editor could not be loaded; using a plain text area.", error);
     }
   }
+
+  // Called by Program.
+  window._evergine_playground = {
+    ready() {
+      globals = buildGlobals();
+      engineRunning = true;
+      setStatus("Engine ready", "good");
+      runNow();
+    },
+
+    fps(value) {
+      fpsLabel.textContent = `${Math.round(value)} FPS`;
+    },
+
+    frameFailed(message) {
+      reportError(new Evergine.EvergineError(message), "frame");
+    },
+  };
 
   window.addEventListener("error", (event) => {
     if (!/ResizeObserver loop/.test(event.message)) {
