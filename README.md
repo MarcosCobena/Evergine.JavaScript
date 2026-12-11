@@ -8,7 +8,7 @@ const effect = assets.load(Effect, DefaultResourcesIDs.standardEffectID);
 // ...
 ```
 
-To use it in an application, see [its documentation](Evergine.JavaScript.Web/README.md). The [playground](samples/Playground/README.md), a page with the engine on one side and an editor on the other, is a complete example: try it at https://marcoscobena.github.io/Evergine.JavaScript/Playground/.
+To use it in an application, see [its documentation](Evergine.JavaScript.Web/README.md). The [playground](samples/Playground/README.md), a page with the engine on one side and an editor on the other, is a complete example: try it at https://marcoscobena.github.io/Evergine.JavaScript/Playground/. The [designer](samples/Designer/README.md), a small Tinkercad-like editor made with Vite and TypeScript on top of the default Evergine template, shows how a web team can build the 3D part of an application without writing C#.
 
 ## Projects
 
