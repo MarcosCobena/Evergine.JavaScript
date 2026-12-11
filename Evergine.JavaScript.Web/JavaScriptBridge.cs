@@ -56,52 +56,52 @@ namespace Evergine.JavaScript.Web
         }
 
         [JSExport]
-        public static string Describe(string typeName) => host.Describe(typeName);
+        public static string Describe(string typeName) => Answer(started => started.Describe(typeName));
 
         [JSExport]
-        public static string Create(string typeName, string argsJson, string initJson) => host.Create(typeName, argsJson, initJson);
+        public static string Create(string typeName, string argsJson, string initJson) => Answer(started => started.Create(typeName, argsJson, initJson));
 
         [JSExport]
-        public static string CreateBehavior(int scriptId) => host.CreateBehavior(scriptId);
+        public static string CreateBehavior(int scriptId) => Answer(started => started.CreateBehavior(scriptId));
 
         [JSExport]
-        public static string Get(int handle, string member) => host.Get(handle, member);
+        public static string Get(int handle, string member) => Answer(started => started.Get(handle, member));
 
         [JSExport]
-        public static string Set(int handle, string member, string valueJson) => host.Set(handle, member, valueJson);
+        public static string Set(int handle, string member, string valueJson) => Answer(started => started.Set(handle, member, valueJson));
 
         [JSExport]
-        public static string SetNumber(int handle, string member, double value) => host.SetNumber(handle, member, value);
+        public static string SetNumber(int handle, string member, double value) => Answer(started => started.SetNumber(handle, member, value));
 
         [JSExport]
-        public static string SetBoolean(int handle, string member, bool value) => host.SetBoolean(handle, member, value);
+        public static string SetBoolean(int handle, string member, bool value) => Answer(started => started.SetBoolean(handle, member, value));
 
         [JSExport]
-        public static string SetStruct(int handle, string member, string structType, double[] components) => host.SetStruct(handle, member, structType, components);
+        public static string SetStruct(int handle, string member, string structType, double[] components) => Answer(started => started.SetStruct(handle, member, structType, components));
 
         [JSExport]
-        public static string Call(int handle, string method, string argsJson) => host.Call(handle, method, argsJson);
+        public static string Call(int handle, string method, string argsJson) => Answer(started => started.Call(handle, method, argsJson));
 
         [JSExport]
-        public static string GetStatic(string typeName, string member) => host.GetStatic(typeName, member);
+        public static string GetStatic(string typeName, string member) => Answer(started => started.GetStatic(typeName, member));
 
         [JSExport]
-        public static string SetStatic(string typeName, string member, string valueJson) => host.SetStatic(typeName, member, valueJson);
+        public static string SetStatic(string typeName, string member, string valueJson) => Answer(started => started.SetStatic(typeName, member, valueJson));
 
         [JSExport]
-        public static string CallStatic(string typeName, string method, string argsJson) => host.CallStatic(typeName, method, argsJson);
+        public static string CallStatic(string typeName, string method, string argsJson) => Answer(started => started.CallStatic(typeName, method, argsJson));
 
         [JSExport]
-        public static string Subscribe(int handle, string eventName, int listenerId) => host.Subscribe(handle, eventName, listenerId);
+        public static string Subscribe(int handle, string eventName, int listenerId) => Answer(started => started.Subscribe(handle, eventName, listenerId));
 
         [JSExport]
-        public static string Unsubscribe(int listenerId) => host.Unsubscribe(listenerId);
+        public static string Unsubscribe(int listenerId) => Answer(started => started.Unsubscribe(listenerId));
 
         [JSExport]
-        public static string Release(int handle) => host.Release(handle);
+        public static string Release(int handle) => Answer(started => started.Release(handle));
 
         [JSExport]
-        public static string Reset() => host.Reset();
+        public static string Reset() => Answer(started => started.Reset());
 
         [JSImport("globalThis._evergine_javascript.sceneCreated")]
         private static partial void SceneCreatedInScript(string sceneJson);
@@ -111,6 +111,11 @@ namespace Evergine.JavaScript.Web
 
         [JSImport("globalThis._evergine_javascript.event")]
         private static partial void EventInScript(int listenerId, string argsJson);
+
+        private static string Answer(Func<ScriptHost, string> call)
+        {
+            return host == null ? ScriptHost.Failure("The engine is not ready: the application has not called JavaScriptBridge.Start yet.") : call(host);
+        }
 
         private static void Warn(string function, Exception error)
         {

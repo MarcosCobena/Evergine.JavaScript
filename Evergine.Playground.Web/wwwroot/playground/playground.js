@@ -427,7 +427,6 @@
     }
   }
 
-  // Called by Program.
   window._evergine_playground = {
     ready() {
       globals = buildGlobals();

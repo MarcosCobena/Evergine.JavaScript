@@ -69,6 +69,11 @@ declare const DefaultResourcesIDs: {
 };
 declare const MathHelper: { [member: string]: any };
 
+declare const Font: Evergine.EngineType<Evergine.EngineObject>;
+declare const HorizontalAlignment: Evergine.EngineType<any>;
+declare const Text3DMesh: Evergine.EngineType<Evergine.Component>;
+declare const Text3DRenderer: Evergine.EngineType<Evergine.Component>;
+
 declare const PhysicsManager: Evergine.EngineType<Evergine.PhysicsManager>;
 type PhysicsManager = Evergine.PhysicsManager;
 declare const RigidBody: Evergine.EngineType<Evergine.RigidBody>;

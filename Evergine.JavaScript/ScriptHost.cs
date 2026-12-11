@@ -94,6 +94,16 @@ namespace Evergine.JavaScript
         public int HandleCount => this.registry.Count;
 
         /// <summary>
+        /// Gives the answer of a call that failed, which the script throws as an <c>EvergineError</c>.
+        /// </summary>
+        /// <param name="message">What went wrong, worded for the person who wrote the script.</param>
+        /// <returns>The answer.</returns>
+        public static string Failure(string message)
+        {
+            return new JsonObject { ["ok"] = false, ["error"] = message }.ToJsonString();
+        }
+
+        /// <summary>
         /// Describes a type.
         /// </summary>
         /// <param name="typeName">A full or a short type name.</param>
@@ -384,8 +394,7 @@ namespace Evergine.JavaScript
             }
             catch (Exception error)
             {
-                string message = error is ScriptException ? error.Message : $"{error.GetType().Name}: {error.Message}";
-                return new JsonObject { ["ok"] = false, ["error"] = message }.ToJsonString();
+                return Failure(error is ScriptException ? error.Message : $"{error.GetType().Name}: {error.Message}");
             }
 
             return value == null ? Done : new JsonObject { ["ok"] = true, ["value"] = value }.ToJsonString();
