@@ -58,7 +58,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\Evergine.JavaScript.Web\Evergine.JavaScript.Web.csproj" />
+		<ProjectReference Include="..\..\..\Evergine.JavaScript.Web\Evergine.JavaScript.Web.csproj" />
 		<ProjectReference Include="..\Evergine.Playground\Evergine.Playground.csproj" />
 	</ItemGroup>
 

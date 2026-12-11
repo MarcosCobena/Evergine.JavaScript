@@ -9,9 +9,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Evergine.Playground", "Ever
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Evergine.Playground.Tests", "Evergine.Playground.Tests\Evergine.Playground.Tests.csproj", "{3BFDD806-8E13-4B2B-91E3-80716807CB98}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Evergine.JavaScript", "Evergine.JavaScript\Evergine.JavaScript.csproj", "{FD35A1DF-8F67-40FD-820D-0B3803449992}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Evergine.JavaScript", "..\..\Evergine.JavaScript\Evergine.JavaScript.csproj", "{FD35A1DF-8F67-40FD-820D-0B3803449992}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Evergine.JavaScript.Web", "Evergine.JavaScript.Web\Evergine.JavaScript.Web.csproj", "{FCD2A2DD-3034-4D62-9D27-D44D3E69EE85}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Evergine.JavaScript.Web", "..\..\Evergine.JavaScript.Web\Evergine.JavaScript.Web.csproj", "{FCD2A2DD-3034-4D62-9D27-D44D3E69EE85}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

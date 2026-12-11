@@ -13,7 +13,7 @@ It is made of two projects:
 
 Both, with their tests, are in `Evergine.JavaScript.sln`, at the root of the repository.
 
-The [playground](../README.md) is a complete example of its use: [`Program.cs`](../Evergine.Playground.Web/Program.cs) and [`playground.js`](../Evergine.Playground.Web/wwwroot/playground/playground.js).
+The [playground](../samples/Playground/README.md) is a complete example of its use: [`Program.cs`](../samples/Playground/Evergine.Playground.Web/Program.cs) and [`playground.js`](../samples/Playground/Evergine.Playground.Web/wwwroot/playground/playground.js).
 
 ## Add it to an application
 
@@ -80,7 +80,7 @@ Evergine.reset((scene) => {
 
 ### 4. Keep the engine whole when trimming
 
-A script names types and members the trimmer cannot see. A trimmed build, such as a Release publish, has to keep every assembly a script may reach, with a [trimmer descriptor](https://learn.microsoft.com/dotnet/core/deploying/trimming/trimming-options#root-descriptors) like the playground's [`link-descriptor.xml`](../Evergine.Playground.Web/link-descriptor.xml):
+A script names types and members the trimmer cannot see. A trimmed build, such as a Release publish, has to keep every assembly a script may reach, with a [trimmer descriptor](https://learn.microsoft.com/dotnet/core/deploying/trimming/trimming-options#root-descriptors) like the playground's [`link-descriptor.xml`](../samples/Playground/Evergine.Playground.Web/link-descriptor.xml):
 
 ```xml
 <linker>
@@ -173,4 +173,4 @@ entity.addComponent(new Spin());
 
 ## Declarations for an editor
 
-`evergine-javascript.d.ts`, served next to the script, declares the API and the common engine types under the `Evergine` namespace, for an editor's completion. The playground loads it into Monaco and adds [`playground.d.ts`](../Evergine.Playground.Web/wwwroot/playground/playground.d.ts), which declares the globals its scripts see, as an example of exposing them without the namespace.
+`evergine-javascript.d.ts`, served next to the script, declares the API and the common engine types under the `Evergine` namespace, for an editor's completion. The playground loads it into Monaco and adds [`playground.d.ts`](../samples/Playground/Evergine.Playground.Web/wwwroot/playground/playground.d.ts), which declares the globals its scripts see, as an example of exposing them without the namespace.
