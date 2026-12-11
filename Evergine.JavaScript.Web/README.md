@@ -115,7 +115,7 @@ A type is named by its full name, `Evergine.Framework.Graphics.Transform3D`, or 
 
 | Member | What it does |
 | --- | --- |
-| `connect()` | Finds the methods `JavaScriptBridge` exports. Returns a promise; call it once, after `Blazor.start()`. |
+| `connect(runtime)` | Finds the methods `JavaScriptBridge` exports. Returns a promise; call it once, after `Blazor.start()`. In Blazor the runtime is found on its own; anywhere else, pass the one `dotnet.create()` gave. |
 | `reset(onScene)` | Throws away every object, listener and behavior made so far and asks the application for a new, empty scene. `onScene(scene)` is called with it on the engine's next frame. |
 | `type(name)` | The engine type with that full or short name. |
 | `on("error", listener)` | Listens to errors raised where no caller can catch them: `listener({ error, where })`, where `where` is `"reset"`, `"scene"` (thrown by `onScene`), `"<Behavior>.<method>"` or `"<event> listener"`. |
@@ -164,6 +164,10 @@ class Spin extends Evergine.Behavior {
 
 entity.addComponent(new Spin());
 ```
+
+## Tests
+
+`tests/` holds the tests of this API: they load `evergine-javascript.js` in Node against the real `ScriptHost`, started by `Evergine.JavaScript.TestHost` as an application would start it, and go through each part of the API above. Run them with `npm test` from that folder. A change that makes one fail changes what scripts can rely on.
 
 ## Declarations for an editor
 

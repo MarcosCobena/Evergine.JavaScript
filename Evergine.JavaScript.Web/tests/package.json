@@ -1,0 +1,14 @@
+{
+  "name": "evergine-javascript-tests",
+  "private": true,
+  "description": "Tests of the JavaScript API of Evergine.JavaScript, against the real ScriptHost running in Node.",
+  "type": "module",
+  "scripts": {
+    "build": "dotnet build ../../Evergine.JavaScript.TestHost -c Release",
+    "pretest": "npm run build",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
