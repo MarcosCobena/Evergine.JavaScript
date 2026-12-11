@@ -10,18 +10,21 @@ const effect = assets.load(Effect, DefaultResourcesIDs.standardEffectID);
 // ...
 ```
 
-The script sees the engine's own types and members (in camelCase): every object it touches is a proxy over an object that lives in C#, reached by reflection. Events read as in C#, with `add` and `remove` in place of `+=` and `-=` (`body.collisionStarted.add((sender, info) => ...)`), and a method with `out` parameters returns them next to its result, by name (`const { result, hit } = physics.rayCast(origin, direction, 50)`).
+The script sees the engine's own types and members (in camelCase): every object it touches is a proxy over an object that lives in C#, reached by reflection. That bridge, `Evergine.JavaScript`, is a library of its own that other applications can use: see [its documentation](Evergine.JavaScript.Web/README.md). Events read as in C#, with `add` and `remove` in place of `+=` and `-=` (`body.collisionStarted.add((sender, info) => ...)`), and a method with `out` parameters returns them next to its result, by name (`const { result, hit } = physics.rayCast(origin, direction, 50)`).
 
 ## Projects
 
 | Project | What it is |
 | --- | --- |
-| `Evergine.Playground` | The bridge: everything the script reaches. It takes calls as names and JSON text and knows nothing about the browser, so it is tested on the desktop. |
-| `Evergine.Playground.Tests` | xUnit tests of the bridge. |
-| `Evergine.Playground.Web` | The Blazor WebAssembly app: the page, the editor, the examples and the doors from JavaScript into the bridge. |
+| `Evergine.JavaScript` | The bridge: everything a script reaches. It takes calls as names and JSON text and knows nothing about the browser, so it is tested on the desktop. |
+| `Evergine.JavaScript.Tests` | xUnit tests of the bridge. |
+| `Evergine.JavaScript.Web` | The doors from a page's JavaScript into the bridge, and that JavaScript. |
+| `Evergine.Playground` | What the playground adds on every platform: its application, the empty scene a script builds and the frame counter. |
+| `Evergine.Playground.Tests` | xUnit tests of the playground. |
+| `Evergine.Playground.Web` | The Blazor WebAssembly app: the page, the editor and the examples, on top of `Evergine.JavaScript.Web`. |
 | `Evergine.Playground.Windows` | A DirectX 12 desktop launcher, so the project opens in Evergine Studio. It starts the application with no scene. |
 
-As in the Evergine templates, there is one solution per profile, each with the library, the tests and that profile's project: `Evergine.Playground.Web.sln` and `Evergine.Playground.Windows.sln`, the one Evergine Studio opens.
+As in the Evergine templates, there is one solution per profile, each with the libraries, the tests and that profile's project: `Evergine.Playground.Web.sln` and `Evergine.Playground.Windows.sln`, the one Evergine Studio opens.
 
 It depends only on the public Evergine packages from nuget.org.
 
