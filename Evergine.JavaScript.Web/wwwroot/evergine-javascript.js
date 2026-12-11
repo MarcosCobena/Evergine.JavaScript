@@ -522,9 +522,10 @@
   const api = {
     EvergineError,
 
-    // Finds the methods JavaScriptBridge exports. Call it once the .NET runtime has started.
-    async connect() {
-      const exports = await Blazor.runtime.getAssemblyExports(ASSEMBLY + ".dll");
+    // Finds the methods JavaScriptBridge exports. Call it once the .NET runtime has started. Outside Blazor, pass
+    // the runtime dotnet.create() gave.
+    async connect(runtime = globalThis.Blazor.runtime) {
+      const exports = await runtime.getAssemblyExports(ASSEMBLY + ".dll");
       bridge = exports.Evergine.JavaScript.Web.JavaScriptBridge;
     },
 
@@ -557,10 +558,10 @@
     },
   };
 
-  window.Evergine = api;
+  globalThis.Evergine = api;
 
   // Called by the C# side; see JavaScriptBridge.WebCallbacks.
-  window._evergine_javascript = {
+  globalThis._evergine_javascript = {
     sceneCreated(sceneJson) {
       const onScene = pendingScene;
       pendingScene = null;

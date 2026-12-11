@@ -318,8 +318,11 @@ declare namespace Evergine {
   /** A mistake the engine reports: an unknown type or member, arguments that fit no overload... */
   class EvergineError extends Error {}
 
-  /** Finds the methods the bridge exports. Call it once, after the .NET runtime has started. */
-  function connect(): Promise<void>;
+  /**
+   * Finds the methods the bridge exports. Call it once, after the .NET runtime has started. In Blazor the runtime
+   * is found on its own; anywhere else, pass the one dotnet.create() gave.
+   */
+  function connect(runtime?: { getAssemblyExports(assemblyName: string): Promise<any> }): Promise<void>;
 
   /** Any engine type by its full or short name, e.g. Evergine.type("Evergine.Components.Graphics3D.TorusMesh"). */
   function type<T = EngineObject>(name: string): EngineType<T>;
