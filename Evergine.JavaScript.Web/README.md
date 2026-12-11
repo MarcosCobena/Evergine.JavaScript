@@ -13,7 +13,7 @@ It is made of two projects:
 
 Both, with their tests, are in `Evergine.JavaScript.sln`, at the root of the repository.
 
-The [playground](../README.md) is a complete example of its use: [`Program.cs`](../samples/Playground/Evergine.Playground.Web/Program.cs) and [`playground.js`](../samples/Playground/Evergine.Playground.Web/wwwroot/playground/playground.js).
+The [playground](../samples/Playground/README.md) is a complete example of its use: [`Program.cs`](../samples/Playground/Evergine.Playground.Web/Program.cs) and [`playground.js`](../samples/Playground/Evergine.Playground.Web/wwwroot/playground/playground.js).
 
 ## Add it to an application
 
