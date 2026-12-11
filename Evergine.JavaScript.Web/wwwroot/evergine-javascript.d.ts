@@ -329,7 +329,8 @@ declare namespace Evergine {
 
   /**
    * Throws away every object, listener and behavior made so far and asks the application for a new, empty scene.
-   * onScene gets it on the engine's next frame, once entities can be added, as CreateScene would in C#.
+   * onScene gets it on the engine's next frame, once entities can be added, as CreateScene would in C#. After
+   * several resets in a row, only the last one's onScene runs, with the last one's scene.
    */
   function reset(onScene: (scene: Scene) => void): void;
 

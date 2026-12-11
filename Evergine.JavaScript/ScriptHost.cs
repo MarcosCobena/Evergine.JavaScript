@@ -45,6 +45,8 @@ namespace Evergine.JavaScript
         private readonly Action<Action<Scene>> requestScene;
         private readonly Dictionary<int, Subscription> subscriptions = new Dictionary<int, Subscription>();
 
+        private int resetGeneration;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="ScriptHost"/> class.
         /// </summary>
@@ -332,6 +334,10 @@ namespace Evergine.JavaScript
         /// Throws away everything the previous run of the script made and asks the application for a new, empty
         /// scene. The script runs again when that scene is built, through <see cref="IScriptCallbacks.SceneCreated"/>.
         /// </summary>
+        /// <remarks>
+        /// Only the scene of the latest reset reaches the script: one asked for by a reset that another has since
+        /// superseded is ignored when it arrives, whether or not the application cancelled it.
+        /// </remarks>
         /// <returns>The answer.</returns>
         public string Reset()
         {
@@ -344,7 +350,14 @@ namespace Evergine.JavaScript
 
                 this.subscriptions.Clear();
                 this.registry.Clear();
-                this.requestScene(scene => this.callbacks.SceneCreated(this.marshaller.ToJson(scene).ToJsonString()));
+                int generation = ++this.resetGeneration;
+                this.requestScene(scene =>
+                {
+                    if (generation == this.resetGeneration)
+                    {
+                        this.callbacks.SceneCreated(this.marshaller.ToJson(scene).ToJsonString());
+                    }
+                });
                 return null;
             });
         }

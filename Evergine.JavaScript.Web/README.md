@@ -118,7 +118,7 @@ A type is named by its full name, `Evergine.Framework.Graphics.Transform3D`, or 
 | Member | What it does |
 | --- | --- |
 | `connect(runtime)` | Finds the methods `JavaScriptBridge` exports. Returns a promise; call it once, after `Blazor.start()`. In Blazor the runtime is found on its own; anywhere else, pass the one `dotnet.create()` gave. |
-| `reset(onScene)` | Throws away every object, listener and behavior made so far and asks the application for a new, empty scene. `onScene(scene)` is called with it on the engine's next frame. |
+| `reset(onScene)` | Throws away every object, listener and behavior made so far and asks the application for a new, empty scene. `onScene(scene)` is called with it on the engine's next frame. After several resets in a row, only the last one's `onScene` runs, with the last one's scene. |
 | `type(name)` | The engine type with that full or short name. |
 | `on("error", listener)` | Listens to errors raised where no caller can catch them: `listener({ error, where })`, where `where` is `"reset"`, `"scene"` (thrown by `onScene`), `"<Behavior>.<method>"` or `"<event> listener"`. |
 | `Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Color` | Value types, in JavaScript. |

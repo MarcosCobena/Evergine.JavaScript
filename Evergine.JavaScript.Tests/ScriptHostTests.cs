@@ -445,6 +445,27 @@ namespace Evergine.JavaScript.Tests
             Assert.Equal(typeof(EmptyScene).FullName, (string)scene["$t"]);
         }
 
+        [Fact]
+        public void Reset_WhenAnotherResetFollows_IgnoresTheSceneOfTheFirst()
+        {
+            this.host.Reset();
+            this.host.Reset();
+            this.requestedScenes[0](new EmptyScene());
+
+            Assert.Empty(this.callbacks.Scenes);
+        }
+
+        [Fact]
+        public void Reset_WhenAnotherResetFollows_HandsTheSceneOfTheLast()
+        {
+            this.host.Reset();
+            this.host.Reset();
+            this.requestedScenes[0](new EmptyScene());
+            this.requestedScenes[1](new EmptyScene());
+
+            Assert.Single(this.callbacks.Scenes);
+        }
+
         private static JsonNode Value(string answer)
         {
             JsonNode parsed = JsonNode.Parse(answer);
