@@ -1,0 +1,34 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # The test host links Evergine's native libraries for WebAssembly, as the playground does.
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Test the C# side
+        run: dotnet test Evergine.Playground.Web.sln
+      # Builds Evergine.JavaScript.TestHost and runs the bridge's JavaScript against it in Node.
+      - name: Test the JavaScript API
+        working-directory: Evergine.JavaScript.Web/tests
+        run: npm test

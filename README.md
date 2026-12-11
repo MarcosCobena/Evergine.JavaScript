@@ -18,7 +18,8 @@ The script sees the engine's own types and members (in camelCase): every object 
 | --- | --- |
 | `Evergine.JavaScript` | The bridge: everything a script reaches. It takes calls as names and JSON text and knows nothing about the browser, so it is tested on the desktop. |
 | `Evergine.JavaScript.Tests` | xUnit tests of the bridge. |
-| `Evergine.JavaScript.Web` | The doors from a page's JavaScript into the bridge, and that JavaScript. |
+| `Evergine.JavaScript.Web` | The doors from a page's JavaScript into the bridge, and that JavaScript, with its tests in `tests/`. |
+| `Evergine.JavaScript.TestHost` | Starts the bridge with no browser and no graphics, for the JavaScript tests to run against in Node. |
 | `Evergine.Playground` | What the playground adds on every platform: its application, the empty scene a script builds and the frame counter. |
 | `Evergine.Playground.Tests` | xUnit tests of the playground. |
 | `Evergine.Playground.Web` | The Blazor WebAssembly app: the page, the editor and the examples, on top of `Evergine.JavaScript.Web`. |
@@ -43,9 +44,20 @@ Then open http://localhost:5090.
 
 ## Test it
 
+The C# side, with xUnit:
+
 ```
 dotnet test Evergine.Playground.Web.sln
 ```
+
+The JavaScript API, with Node 22 or later. `npm test` builds `Evergine.JavaScript.TestHost` (it needs the `wasm-tools` workload) and runs `evergine-javascript.js` against the real bridge in Node, with no browser:
+
+```
+cd Evergine.JavaScript.Web/tests
+npm test
+```
+
+Both run on every pull request and every push to `main`.
 
 ## Open it in Evergine Studio
 
