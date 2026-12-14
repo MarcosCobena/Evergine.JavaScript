@@ -1,7 +1,55 @@
-// Declarations of the Evergine JavaScript bridge, for an editor's completion. They cover the common part of the
-// engine's API; every other public C# member is reachable too, in camelCase, even when it is not listed here.
+// Declarations of the Evergine JavaScript bridge, for an editor's completion. Evergine mirrors the C# namespaces,
+// and EvergineJS holds what the bridge adds. They cover the common part of the engine's API; every other public
+// C# type and member is reachable too, in camelCase, even when it is not listed here.
 
-declare namespace Evergine {
+declare namespace EvergineJS {
+  /** Any engine type, e.g. Evergine.Framework.Entity. A type is also what generic methods take: `findComponent(Transform3D)`. */
+  type EngineType<T> = { new (...args: any[]): T; [staticMember: string]: any };
+
+  interface EngineObject { [member: string]: any; }
+
+  /** An engine event: `add` and `remove` stand for C#'s `+=` and `-=`. */
+  interface EngineEvent<TListener extends (...args: any[]) => void> {
+    add(listener: TListener): void;
+    remove(listener: TListener): void;
+  }
+
+  /** What a method with out parameters returns: its result, and each out parameter by name. */
+  type OutResult<TResult, TOut> = { result: TResult } & TOut;
+
+  /** A collision category, from Cat1 (the default) to Cat32, or None. */
+  type CollisionCategoryName = "None" | "Cat1" | "Cat2" | "Cat3" | "Cat4" | "Cat5" | "Cat6" | "Cat7" | "Cat8" | string;
+
+  /** A mistake the engine reports: an unknown member, arguments that fit no overload... */
+  class EvergineError extends Error {}
+
+  /** The root of every namespace, as global:: in C#: global.Evergine is Evergine; the application's namespaces are here too. */
+  const global: { readonly Evergine: typeof Evergine; readonly [rootNamespace: string]: any };
+
+  /**
+   * Finds the methods the bridge exports. Call it once, after the .NET runtime has started. In Blazor the runtime
+   * is found on its own; anywhere else, pass the one dotnet.create() gave.
+   */
+  function connect(runtime?: { getAssemblyExports(assemblyName: string): Promise<any> }): Promise<void>;
+
+  /**
+   * Throws away every object, listener, component and behavior made so far and asks the application for a new,
+   * empty scene. onScene gets it on the engine's next frame, once entities can be added, as CreateScene would in C#.
+   * After several resets in a row, only the last one's onScene runs, with the last one's scene.
+   */
+  function reset(onScene: (scene: Evergine.Framework.Scene) => void): void;
+
+  /**
+   * Listens to errors raised where no caller can catch them. where is "reset", "scene", "<Class>.<method>" or
+   * "<event> listener".
+   */
+  function on(kind: "error", listener: (info: { error: Error; where: string }) => void): void;
+}
+
+// Structs are values. Vector2, Vector3, Vector4, Quaternion and Color are classes written in JavaScript; any other
+// struct has its fields in JavaScript, and its constructors and methods are C#'s and run in .NET.
+
+declare namespace Evergine.Mathematics {
   class Vector2 {
     constructor(x?: number, y?: number);
     x: number; y: number;
@@ -37,6 +85,24 @@ declare namespace Evergine {
     multiply(q: Quaternion): Quaternion;
   }
 
+  class Matrix4x4 {
+    m11: number; m12: number; m13: number; m14: number;
+    m21: number; m22: number; m23: number; m24: number;
+    m31: number; m32: number; m33: number; m34: number;
+    m41: number; m42: number; m43: number; m44: number;
+    static readonly identity: Matrix4x4;
+    static createScale(scale: Vector3 | number): Matrix4x4;
+    static createTranslation(position: Vector3): Matrix4x4;
+    static createFromYawPitchRoll(yaw: number, pitch: number, roll: number): Matrix4x4;
+    determinant(): number;
+    /** Inverts this matrix, in place. */
+    invert(): void;
+  }
+
+  const MathHelper: { readonly pi: number; readonly piOver2: number; readonly twoPi: number; toRadians(degrees: number): number; [member: string]: any };
+}
+
+declare namespace Evergine.Common.Graphics {
   class Color {
     /** Channels from 0 to 255. */
     constructor(r?: number, g?: number, b?: number, a?: number);
@@ -49,14 +115,34 @@ declare namespace Evergine {
     static readonly cornflowerBlue: Color; static readonly transparent: Color;
   }
 
-  /** Any engine type: `Entity`, `Transform3D`... A type is also what generic methods take, e.g. `findComponent(Transform3D)`. */
-  type EngineType<T> = { new (...args: any[]): T; [staticMember: string]: any };
+  interface RenderLayerDescription extends EvergineJS.EngineObject { }
+  const RenderLayerDescription: EvergineJS.EngineType<RenderLayerDescription>;
+}
 
-  interface EngineObject { [member: string]: any; }
+declare namespace Evergine.Framework {
+  import EngineObject = EvergineJS.EngineObject;
+  import EngineType = EvergineJS.EngineType;
+  import SceneManagers = Evergine.Framework.Managers.SceneManagers;
 
-  interface Component extends EngineObject {
+  /** Extend it to write a component in JavaScript; override the lifecycle methods you need, as in C#. */
+  abstract class Component {
+    /** The entity it was added to. */
     readonly owner: Entity;
     isEnabled: boolean;
+    [member: string]: any;
+    protected onLoaded?(): void;
+    protected onAttached?(): void;
+    protected onActivated?(): void;
+    protected start?(): void;
+    protected onDeactivated?(): void;
+    protected onDetached?(): void;
+    protected onDestroy?(): void;
+  }
+
+  /** Extend it to write per-frame logic in JavaScript, as in C#. */
+  abstract class Behavior extends Component {
+    /** Called every frame with the seconds since the previous one. */
+    protected update?(seconds: number): void;
   }
 
   interface Entity extends EngineObject {
@@ -66,14 +152,39 @@ declare namespace Evergine {
     readonly parent: Entity;
     readonly childEntities: Entity[];
     readonly components: Component[];
-    addComponent(component: Component | Behavior): Entity;
-    removeComponent(component: Component | Behavior): Entity;
+    addComponent(component: Component): Entity;
+    removeComponent(component: Component): Entity;
     addChild(entity: Entity): Entity;
     removeChild(entity: Entity): Entity;
     findChild(name: string, isRecursive?: boolean): Entity;
     findComponent<T>(type: EngineType<T>, isExactType?: boolean, tag?: string): T;
     findComponentInChildren<T>(type: EngineType<T>): T;
   }
+  const Entity: EngineType<Entity>;
+
+  interface Scene extends EngineObject {
+    readonly managers: SceneManagers;
+  }
+  const Scene: EngineType<Scene>;
+
+  const DefaultResourcesIDs: {
+    readonly standardEffectID: string;
+    readonly defaultMaterialID: string;
+    readonly opaqueRenderLayerID: string;
+    readonly alphaRenderLayerID: string;
+    readonly additiveRenderLayerID: string;
+    readonly [id: string]: string;
+  };
+}
+
+declare namespace Evergine.Framework.Graphics {
+  import EngineObject = EvergineJS.EngineObject;
+  import EngineType = EvergineJS.EngineType;
+  import Color = Evergine.Common.Graphics.Color;
+  import RenderLayerDescription = Evergine.Common.Graphics.RenderLayerDescription;
+  import Quaternion = Evergine.Mathematics.Quaternion;
+  import Vector3 = Evergine.Mathematics.Vector3;
+  import Component = Evergine.Framework.Component;
 
   interface Transform3D extends Component {
     position: Vector3; localPosition: Vector3;
@@ -82,6 +193,7 @@ declare namespace Evergine {
     scale: Vector3; localScale: Vector3;
     lookAt(target: Vector3, up?: Vector3): void;
   }
+  const Transform3D: EngineType<Transform3D>;
 
   interface Camera3D extends Component {
     backgroundColor: Color;
@@ -89,29 +201,31 @@ declare namespace Evergine {
     nearPlane: number;
     farPlane: number;
   }
+  const Camera3D: EngineType<Camera3D>;
 
-  interface FreeCamera3D extends Component { moveSpeed: number; rotationSpeed: number; mouseSensitivity: number; }
   interface Light extends Component { color: Color; intensity: number; isShadowEnabled: boolean; }
+  const Light: EngineType<Light>;
   interface DirectionalLight extends Light { }
+  const DirectionalLight: EngineType<DirectionalLight>;
   interface PointLight extends Light { lightRange: number; }
+  const PointLight: EngineType<PointLight>;
   interface SpotLight extends Light { lightRange: number; }
-  interface MaterialComponent extends Component { material: Material; }
-  interface MeshRenderer extends Component { }
-  interface CubeMesh extends Component { size: number; }
-  interface SphereMesh extends Component { diameter: number; tessellation: number; }
-  interface PlaneMesh extends Component { }
-  interface CylinderMesh extends Component { diameter: number; height: number; tessellation: number; }
-  interface ConeMesh extends Component { diameter: number; height: number; tessellation: number; }
-  interface CapsuleMesh extends Component { }
-  interface TorusMesh extends Component { }
-  interface TeapotMesh extends Component { }
-  interface PyramidMesh extends Component { }
-  interface Spinner extends Component { axisIncrease: Vector3; }
-  interface Material extends EngineObject { layerDescription: RenderLayerDescription; }
-  interface Effect extends EngineObject { }
-  interface RenderLayerDescription extends EngineObject { }
+  const SpotLight: EngineType<SpotLight>;
 
-  interface StandardMaterial extends EngineObject {
+  interface Material extends EngineObject { layerDescription: RenderLayerDescription; }
+  const Material: EngineType<Material>;
+}
+
+declare namespace Evergine.Framework.Graphics.Effects {
+  interface Effect extends EvergineJS.EngineObject { }
+  const Effect: EvergineJS.EngineType<Effect>;
+}
+
+declare namespace Evergine.Framework.Graphics.Materials {
+  import Color = Evergine.Common.Graphics.Color;
+  import Material = Evergine.Framework.Graphics.Material;
+
+  interface StandardMaterial extends EvergineJS.EngineObject {
     readonly material: Material;
     baseColor: Color;
     metallic: number;
@@ -120,6 +234,14 @@ declare namespace Evergine {
     iblEnabled: boolean;
     alpha: number;
   }
+  const StandardMaterial: EvergineJS.EngineType<StandardMaterial>;
+}
+
+declare namespace Evergine.Framework.Managers {
+  import EngineObject = EvergineJS.EngineObject;
+  import EngineType = EvergineJS.EngineType;
+  import Entity = Evergine.Framework.Entity;
+  import PhysicsManager = Evergine.Framework.Physics.PhysicsManager;
 
   interface EntityManager extends EngineObject {
     add(entity: Entity): void;
@@ -127,10 +249,12 @@ declare namespace Evergine {
     find(entityPath: string): Entity;
     findAllByTag(tag: string): Entity[];
   }
+  const EntityManager: EngineType<EntityManager>;
 
   interface AssetSceneManager extends EngineObject {
     load<T>(type: EngineType<T>, id: string): T;
   }
+  const AssetSceneManager: EngineType<AssetSceneManager>;
 
   interface SceneManagers extends EngineObject {
     readonly entityManager: EntityManager;
@@ -138,22 +262,19 @@ declare namespace Evergine {
     readonly physicsManager: PhysicsManager;
     findManager<T>(type: EngineType<T>): T;
   }
+  const SceneManagers: EngineType<SceneManagers>;
+}
 
-  interface Scene extends EngineObject {
-    readonly managers: SceneManagers;
-  }
-
-  /** An engine event: `add` and `remove` stand for C#'s `+=` and `-=`. */
-  interface EngineEvent<TListener extends (...args: any[]) => void> {
-    add(listener: TListener): void;
-    remove(listener: TListener): void;
-  }
-
-  /** What a method with out parameters returns: its result, and each out parameter by name. */
-  type OutResult<TResult, TOut> = { result: TResult } & TOut;
-
-  /** A collision category, from Cat1 (the default) to Cat32, or None. */
-  type CollisionCategoryName = "None" | "Cat1" | "Cat2" | "Cat3" | "Cat4" | "Cat5" | "Cat6" | "Cat7" | "Cat8" | string;
+declare namespace Evergine.Framework.Physics {
+  import EngineObject = EvergineJS.EngineObject;
+  import EngineType = EvergineJS.EngineType;
+  import EngineEvent = EvergineJS.EngineEvent;
+  import OutResult = EvergineJS.OutResult;
+  import CollisionCategoryName = EvergineJS.CollisionCategoryName;
+  import Quaternion = Evergine.Mathematics.Quaternion;
+  import Vector3 = Evergine.Mathematics.Vector3;
+  import Component = Evergine.Framework.Component;
+  import Entity = Evergine.Framework.Entity;
 
   interface CollisionInfo {
     readonly otherBody: PhysicsBody;
@@ -187,8 +308,10 @@ declare namespace Evergine {
     readonly collisionEnded: EngineEvent<(sender: PhysicsBody, info: CollisionInfo) => void>;
     teleport(position: Vector3, orientation: Quaternion): void;
   }
+  const PhysicsBody: EngineType<PhysicsBody>;
 
   interface StaticBody extends PhysicsBody { }
+  const StaticBody: EngineType<StaticBody>;
 
   interface RigidBody extends PhysicsBody {
     mass: number;
@@ -212,15 +335,23 @@ declare namespace Evergine {
     wakeUp(): void;
     sleep(): void;
   }
+  const RigidBody: EngineType<RigidBody>;
 
   interface Collider extends Component { offset: Vector3; density: number; readonly body: PhysicsBody; }
+  const Collider: EngineType<Collider>;
   interface BoxCollider extends Collider { size: Vector3; }
+  const BoxCollider: EngineType<BoxCollider>;
   interface SphereCollider extends Collider { radius: number; }
+  const SphereCollider: EngineType<SphereCollider>;
   interface CapsuleCollider extends Collider { radius: number; height: number; }
+  const CapsuleCollider: EngineType<CapsuleCollider>;
   interface CylinderCollider extends Collider { radius: number; height: number; }
+  const CylinderCollider: EngineType<CylinderCollider>;
   interface PlaneCollider extends Collider { normal: Vector3; distance: number; }
+  const PlaneCollider: EngineType<PlaneCollider>;
   /** A square grid of heights, row after row; the side must be a power of two. It collides but is not drawn. */
   interface HeightFieldCollider extends Collider { scale: Vector3; gridOrigin: Vector3; setHeights(heights: number[], sampleCount: number): void; }
+  const HeightFieldCollider: EngineType<HeightFieldCollider>;
 
   /** Goes on a child of a WheeledVehicleController's entity, where the wheel is mounted. */
   interface VehicleWheel extends Component {
@@ -235,6 +366,7 @@ declare namespace Evergine {
     updateEntityTransform: boolean;
     readonly hasContact: boolean;
   }
+  const VehicleWheel: EngineType<VehicleWheel>;
 
   /** Turns the body on its entity into a car chassis, driven by the VehicleWheel components on its children. */
   interface WheeledVehicleController extends Component {
@@ -253,6 +385,7 @@ declare namespace Evergine {
     /** Call once per fixed step, from the physics manager's physicsStepStarting. */
     setDriverInput(forward: number, right: number, brake: number, handBrake: number): void;
   }
+  const WheeledVehicleController: EngineType<WheeledVehicleController>;
 
   interface Constraint extends Component {
     connectedEntity: Entity;
@@ -266,6 +399,7 @@ declare namespace Evergine {
     breakTorque: number;
     readonly isBroken: boolean;
   }
+  const Constraint: EngineType<Constraint>;
 
   interface HingeConstraint extends Constraint {
     axis: Vector3;
@@ -277,10 +411,14 @@ declare namespace Evergine {
     maxMotorTorque: number;
     readonly currentAngle: number;
   }
+  const HingeConstraint: EngineType<HingeConstraint>;
 
   interface DistanceConstraint extends Constraint { minDistance: number; maxDistance: number; readonly currentDistance: number; }
+  const DistanceConstraint: EngineType<DistanceConstraint>;
   interface PointConstraint extends Constraint { }
+  const PointConstraint: EngineType<PointConstraint>;
   interface FixedConstraint extends Constraint { }
+  const FixedConstraint: EngineType<FixedConstraint>;
 
   interface PhysicsManager extends EngineObject {
     gravity: Vector3;
@@ -298,45 +436,42 @@ declare namespace Evergine {
     getCollisionEnabled(a: CollisionCategoryName, b: CollisionCategoryName): boolean;
     wereBodiesInContact(a: PhysicsBody, b: PhysicsBody): boolean;
   }
+  const PhysicsManager: EngineType<PhysicsManager>;
+}
 
-  /** Per-frame logic written in JavaScript, like C#'s Behavior. */
-  class Behavior {
-    /** The entity it was added to. */
-    readonly owner: Entity;
-    isEnabled: boolean;
-    /** The engine-side component, for any other member. */
-    readonly engine: Component;
-    onAttached?(): void;
-    onActivated?(): void;
-    start?(): void;
-    /** Called every frame with the seconds since the previous one. */
-    update?(seconds: number): void;
-    onDeactivated?(): void;
-    onDetached?(): void;
-  }
+declare namespace Evergine.Components.Cameras {
+  interface FreeCamera3D extends Evergine.Framework.Component { moveSpeed: number; rotationSpeed: number; mouseSensitivity: number; }
+  const FreeCamera3D: EvergineJS.EngineType<FreeCamera3D>;
+}
 
-  /** A mistake the engine reports: an unknown type or member, arguments that fit no overload... */
-  class EvergineError extends Error {}
+declare namespace Evergine.Components.Graphics3D {
+  import EngineType = EvergineJS.EngineType;
+  import Vector3 = Evergine.Mathematics.Vector3;
+  import Component = Evergine.Framework.Component;
+  import Material = Evergine.Framework.Graphics.Material;
 
-  /**
-   * Finds the methods the bridge exports. Call it once, after the .NET runtime has started. In Blazor the runtime
-   * is found on its own; anywhere else, pass the one dotnet.create() gave.
-   */
-  function connect(runtime?: { getAssemblyExports(assemblyName: string): Promise<any> }): Promise<void>;
-
-  /** Any engine type by its full or short name, e.g. Evergine.type("Evergine.Components.Graphics3D.TorusMesh"). */
-  function type<T = EngineObject>(name: string): EngineType<T>;
-
-  /**
-   * Throws away every object, listener and behavior made so far and asks the application for a new, empty scene.
-   * onScene gets it on the engine's next frame, once entities can be added, as CreateScene would in C#. After
-   * several resets in a row, only the last one's onScene runs, with the last one's scene.
-   */
-  function reset(onScene: (scene: Scene) => void): void;
-
-  /**
-   * Listens to errors raised where no caller can catch them. where is "reset", "scene", "<Behavior>.<method>" or
-   * "<event> listener".
-   */
-  function on(kind: "error", listener: (info: { error: Error; where: string }) => void): void;
+  interface MaterialComponent extends Component { material: Material; }
+  const MaterialComponent: EngineType<MaterialComponent>;
+  interface MeshRenderer extends Component { }
+  const MeshRenderer: EngineType<MeshRenderer>;
+  interface CubeMesh extends Component { size: number; }
+  const CubeMesh: EngineType<CubeMesh>;
+  interface SphereMesh extends Component { diameter: number; tessellation: number; }
+  const SphereMesh: EngineType<SphereMesh>;
+  interface PlaneMesh extends Component { }
+  const PlaneMesh: EngineType<PlaneMesh>;
+  interface CylinderMesh extends Component { diameter: number; height: number; tessellation: number; }
+  const CylinderMesh: EngineType<CylinderMesh>;
+  interface ConeMesh extends Component { diameter: number; height: number; tessellation: number; }
+  const ConeMesh: EngineType<ConeMesh>;
+  interface CapsuleMesh extends Component { }
+  const CapsuleMesh: EngineType<CapsuleMesh>;
+  interface TorusMesh extends Component { }
+  const TorusMesh: EngineType<TorusMesh>;
+  interface TeapotMesh extends Component { }
+  const TeapotMesh: EngineType<TeapotMesh>;
+  interface PyramidMesh extends Component { }
+  const PyramidMesh: EngineType<PyramidMesh>;
+  interface Spinner extends Component { axisIncrease: Vector3; }
+  const Spinner: EngineType<Spinner>;
 }

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Evergine, inNewScene, takeErrors, tick } from "./host.mjs";
+import { Evergine, EvergineJS, TestHost, inNewScene, takeErrors, tick } from "./host.mjs";
 
-const Entity = Evergine.type("Entity");
-const Gadget = Evergine.type("Gadget");
+const { Entity } = Evergine.Framework;
+const { Gadget } = TestHost;
 
 test("reset hands the new scene to onScene on the next frame", () => {
   let received = null;
-  Evergine.reset((scene) => { received = scene; });
+  EvergineJS.reset((scene) => { received = scene; });
   assert.equal(received, null);
   tick();
   assert.ok(received.managers.entityManager);
@@ -48,8 +48,8 @@ test("an error in onScene is reported as 'scene'", () => {
 
 test("only the last reset's onScene runs", () => {
   const ran = [];
-  Evergine.reset(() => ran.push("first"));
-  Evergine.reset(() => ran.push("second"));
+  EvergineJS.reset(() => ran.push("first"));
+  EvergineJS.reset(() => ran.push("second"));
   tick();
   tick();
   assert.deepEqual(ran, ["second"]);
@@ -58,8 +58,8 @@ test("only the last reset's onScene runs", () => {
 // The engine puts one scene asked for on screen per frame, so the first reset's scene arrives a frame earlier.
 test("onScene is not handed the scene of a reset another reset has superseded", () => {
   const ran = [];
-  Evergine.reset(() => ran.push("first"));
-  Evergine.reset(() => ran.push("second"));
+  EvergineJS.reset(() => ran.push("first"));
+  EvergineJS.reset(() => ran.push("second"));
   tick();
   assert.deepEqual(ran, []);
   tick();

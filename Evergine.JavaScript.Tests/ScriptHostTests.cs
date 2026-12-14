@@ -11,6 +11,9 @@ namespace Evergine.JavaScript.Tests
 {
     public class ScriptHostTests
     {
+        private const string EntityName = "Evergine.Framework.Entity";
+        private const string Transform3DName = "Evergine.Framework.Graphics.Transform3D";
+        private const string Vector3Name = "Evergine.Mathematics.Vector3";
         private const string Vector3Json = "{\"$s\":\"Evergine.Mathematics.Vector3\",\"v\":{\"x\":1,\"y\":2,\"z\":3}}";
 
         private readonly RecordingCallbacks callbacks = new RecordingCallbacks();
@@ -23,17 +26,25 @@ namespace Evergine.JavaScript.Tests
         }
 
         [Fact]
-        public void Create_WithShortName_CreatesTheEngineType()
+        public void Create_WithFullName_CreatesTheEngineType()
         {
-            JsonNode transform = Value(this.host.Create("Transform3D", null, null));
+            JsonNode transform = Value(this.host.Create(Transform3DName, null, null));
 
             Assert.Equal("Evergine.Framework.Graphics.Transform3D", (string)transform["$t"]);
         }
 
         [Fact]
+        public void Create_WithShortName_ReportsThereIsNoSuchType()
+        {
+            JsonNode answer = JsonNode.Parse(this.host.Create("Transform3D", null, null));
+
+            Assert.Equal("There is no type called 'Transform3D'.", (string)answer["error"]);
+        }
+
+        [Fact]
         public void Create_WithInitializer_SetsTheMembers()
         {
-            int transform = Handle(this.host.Create("Transform3D", "[]", "{\"localPosition\":" + Vector3Json + "}"));
+            int transform = Handle(this.host.Create(Transform3DName, "[]", "{\"localPosition\":" + Vector3Json + "}"));
 
             JsonNode position = Value(this.host.Get(transform, "localPosition"));
 
@@ -43,7 +54,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Create_WithConstructorArguments_PassesThem()
         {
-            int entity = Handle(this.host.Create("Entity", "[\"cube\"]", null));
+            int entity = Handle(this.host.Create(EntityName, "[\"cube\"]", null));
 
             JsonNode name = Value(this.host.Get(entity, "name"));
 
@@ -53,7 +64,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Create_AnAbstractType_ReportsAnError()
         {
-            JsonNode answer = JsonNode.Parse(this.host.Create("Component", null, null));
+            JsonNode answer = JsonNode.Parse(this.host.Create("Evergine.Framework.Component", null, null));
 
             Assert.False((bool)answer["ok"]);
         }
@@ -61,7 +72,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Set_WithAPlainObject_AssignsTheStruct()
         {
-            int transform = Handle(this.host.Create("Transform3D", null, null));
+            int transform = Handle(this.host.Create(Transform3DName, null, null));
 
             this.host.Set(transform, "localScale", "{\"x\":4,\"y\":5,\"z\":6}");
             JsonNode scale = Value(this.host.Get(transform, "localScale"));
@@ -72,7 +83,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Set_AReadOnlyProperty_ReportsAnError()
         {
-            int entity = Handle(this.host.Create("Entity", null, null));
+            int entity = Handle(this.host.Create(EntityName, null, null));
 
             JsonNode answer = JsonNode.Parse(this.host.Set(entity, "entityPath", "\"somewhere\""));
 
@@ -82,7 +93,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Get_AnUnknownMember_ReportsAnError()
         {
-            int entity = Handle(this.host.Create("Entity", null, null));
+            int entity = Handle(this.host.Create(EntityName, null, null));
 
             JsonNode answer = JsonNode.Parse(this.host.Get(entity, "doesNotExist"));
 
@@ -100,8 +111,8 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Call_AddComponent_ReturnsTheSameEntity()
         {
-            int entity = Handle(this.host.Create("Entity", null, null));
-            int transform = Handle(this.host.Create("Transform3D", null, null));
+            int entity = Handle(this.host.Create(EntityName, null, null));
+            int transform = Handle(this.host.Create(Transform3DName, null, null));
 
             int returned = Handle(this.host.Call(entity, "addComponent", $"[{{\"$h\":{transform}}}]"));
 
@@ -111,11 +122,11 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Call_WithATypeToken_FindsTheComponent()
         {
-            int entity = Handle(this.host.Create("Entity", null, null));
-            int transform = Handle(this.host.Create("Transform3D", null, null));
+            int entity = Handle(this.host.Create(EntityName, null, null));
+            int transform = Handle(this.host.Create(Transform3DName, null, null));
             this.host.Call(entity, "addComponent", $"[{{\"$h\":{transform}}}]");
 
-            int found = Handle(this.host.Call(entity, "findComponent", "[{\"$type\":\"Transform3D\"}]"));
+            int found = Handle(this.host.Call(entity, "findComponent", "[{\"$type\":\"Evergine.Framework.Graphics.Transform3D\"}]"));
 
             Assert.Equal(transform, found);
         }
@@ -139,9 +150,17 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Call_AGenericMethodWithATypeToken_BindsTheTypeArgument()
         {
-            JsonNode picked = Value(this.host.CallStatic(typeof(Overloads).FullName, "nameOf", "[{\"$type\":\"Transform3D\"}]"));
+            JsonNode picked = Value(this.host.CallStatic(typeof(Overloads).FullName, "nameOf", "[{\"$type\":\"Evergine.Framework.Graphics.Transform3D\"}]"));
 
             Assert.Equal("Transform3D", (string)picked);
+        }
+
+        [Fact]
+        public void Call_WhenAnOverloadTakesTheSameArgumentsByReference_PicksTheOneThatTakesThemByValue()
+        {
+            JsonNode picked = Value(this.host.CallStatic(typeof(Overloads).FullName, "copy", "[1]"));
+
+            Assert.Equal("by value", (string)picked);
         }
 
         [Fact]
@@ -169,17 +188,17 @@ namespace Evergine.JavaScript.Tests
         }
 
         [Fact]
-        public void GetStatic_AnAmbiguousShortName_ReportsAnError()
+        public void GetStatic_ATypeSharingItsShortNameWithAnother_IsToldApartByItsNamespace()
         {
-            JsonNode answer = JsonNode.Parse(this.host.GetStatic("Ambiguous", "value"));
+            JsonNode value = Value(this.host.GetStatic("Evergine.JavaScript.Tests.Other.Ambiguous", "value"));
 
-            Assert.False((bool)answer["ok"]);
+            Assert.Equal(2, (double)value);
         }
 
         [Fact]
         public void Get_AMemberInAnotherCase_FindsTheSameMember()
         {
-            int entity = Handle(this.host.Create("Entity", "[\"cube\"]", null));
+            int entity = Handle(this.host.Create(EntityName, "[\"cube\"]", null));
             this.host.Get(entity, "name");
 
             JsonNode name = Value(this.host.Get(entity, "NAME"));
@@ -190,7 +209,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Set_AValueOfTheWrongType_NamesTheMember()
         {
-            int transform = Handle(this.host.Create("Transform3D", null, null));
+            int transform = Handle(this.host.Create(Transform3DName, null, null));
 
             JsonNode answer = JsonNode.Parse(this.host.Set(transform, "localScale", "\"big\""));
 
@@ -200,7 +219,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void SetStruct_AVector3_AssignsIt()
         {
-            int transform = Handle(this.host.Create("Transform3D", null, null));
+            int transform = Handle(this.host.Create(Transform3DName, null, null));
 
             this.host.SetStruct(transform, "localScale", "Evergine.Mathematics.Vector3", new double[] { 4, 5, 6 });
             JsonNode scale = Value(this.host.Get(transform, "localScale"));
@@ -211,7 +230,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void SetStruct_AStructOfTheWrongType_NamesTheMember()
         {
-            int transform = Handle(this.host.Create("Transform3D", null, null));
+            int transform = Handle(this.host.Create(Transform3DName, null, null));
 
             JsonNode answer = JsonNode.Parse(this.host.SetStruct(transform, "localScale", "Evergine.Common.Graphics.Color", new double[] { 1, 2, 3, 4 }));
 
@@ -221,7 +240,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void SetStruct_AColorWithAFraction_ReportsAnError()
         {
-            int camera = Handle(this.host.Create("Camera3D", null, null));
+            int camera = Handle(this.host.Create("Evergine.Framework.Graphics.Camera3D", null, null));
 
             JsonNode answer = JsonNode.Parse(this.host.SetStruct(camera, "backgroundColor", "Evergine.Common.Graphics.Color", new double[] { 0.5, 0, 0, 255 }));
 
@@ -231,7 +250,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void SetNumber_AssignsTheMember()
         {
-            int camera = Handle(this.host.Create("Camera3D", null, null));
+            int camera = Handle(this.host.Create("Evergine.Framework.Graphics.Camera3D", null, null));
 
             this.host.SetNumber(camera, "fieldOfView", 0.5);
             JsonNode fieldOfView = Value(this.host.Get(camera, "fieldOfView"));
@@ -242,7 +261,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void SetNumber_ToAText_ReportsAnError()
         {
-            int entity = Handle(this.host.Create("Entity", null, null));
+            int entity = Handle(this.host.Create(EntityName, null, null));
 
             JsonNode answer = JsonNode.Parse(this.host.SetNumber(entity, "name", 3));
 
@@ -252,7 +271,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void SetBoolean_AssignsTheMember()
         {
-            int entity = Handle(this.host.Create("Entity", null, null));
+            int entity = Handle(this.host.Create(EntityName, null, null));
 
             this.host.SetBoolean(entity, "isEnabled", false);
             JsonNode enabled = Value(this.host.Get(entity, "isEnabled"));
@@ -295,7 +314,7 @@ namespace Evergine.JavaScript.Tests
         [Fact]
         public void Describe_Entity_ListsAddComponentAsAMethod()
         {
-            JsonNode description = Value(this.host.Describe("Entity"));
+            JsonNode description = Value(this.host.Describe(EntityName));
 
             Assert.Equal("m", (string)description["members"]["addComponent"]);
         }
@@ -410,17 +429,164 @@ namespace Evergine.JavaScript.Tests
         }
 
         [Fact]
-        public void CreateBehavior_CarriesTheScriptId()
+        public void CreateScript_FromBehavior_CreatesAScriptBehavior()
         {
-            JsonNode behavior = Value(this.host.CreateBehavior(7));
+            JsonNode behavior = Value(this.host.CreateScript("Evergine.Framework.Behavior", 7));
 
-            Assert.Equal(7, (int)behavior["$sid"]);
+            Assert.Equal(typeof(ScriptBehavior).FullName, (string)behavior["$t"]);
+        }
+
+        [Fact]
+        public void CreateScript_FromComponent_CreatesAScriptComponent()
+        {
+            JsonNode component = Value(this.host.CreateScript("Evergine.Framework.Component", 7));
+
+            Assert.Equal(typeof(ScriptComponent).FullName, (string)component["$t"]);
+        }
+
+        [Fact]
+        public void CreateScript_CarriesTheScriptId()
+        {
+            JsonNode component = Value(this.host.CreateScript("Evergine.Framework.Component", 7));
+
+            Assert.Equal(7, (int)component["$sid"]);
+        }
+
+        [Fact]
+        public void CreateScript_FromATypeWithNoScriptCounterpart_ReportsWhichCan()
+        {
+            JsonNode answer = JsonNode.Parse(this.host.CreateScript(Transform3DName, 7));
+
+            Assert.Equal("Transform3D cannot be extended from a script; only Component and Behavior can.", (string)answer["error"]);
+        }
+
+        [Fact]
+        public void Namespace_ListsItsChildNamespaces()
+        {
+            JsonNode contents = Value(this.host.Namespace("Evergine"));
+
+            Assert.Contains("Framework", contents["namespaces"].AsArray().Select(name => (string)name));
+        }
+
+        [Fact]
+        public void Namespace_ListsItsTypes()
+        {
+            JsonNode contents = Value(this.host.Namespace("Evergine.Framework"));
+
+            Assert.Contains("Entity", contents["types"].AsArray().Select(name => (string)name));
+        }
+
+        [Fact]
+        public void Namespace_DoesNotListTheTypesOfItsChildNamespaces()
+        {
+            JsonNode contents = Value(this.host.Namespace("Evergine.Framework"));
+
+            Assert.DoesNotContain("Transform3D", contents["types"].AsArray().Select(name => (string)name));
+        }
+
+        [Fact]
+        public void Namespace_TheRoot_ListsTheTopNamespaces()
+        {
+            JsonNode contents = Value(this.host.Namespace(string.Empty));
+
+            Assert.Contains("Evergine", contents["namespaces"].AsArray().Select(name => (string)name));
+        }
+
+        [Fact]
+        public void Namespace_OutsideTheGivenAssemblies_ReportsThereIsNoSuchNamespace()
+        {
+            JsonNode answer = JsonNode.Parse(this.host.Namespace("System.IO"));
+
+            Assert.Equal("There is no namespace called 'System.IO'.", (string)answer["error"]);
+        }
+
+        [Fact]
+        public void Describe_AStruct_ListsItsFieldsInOrder()
+        {
+            JsonNode description = Value(this.host.Describe(Vector3Name));
+
+            Assert.Equal(new[] { "x", "y", "z" }, description["fields"].AsArray().Select(name => (string)name));
+        }
+
+        [Fact]
+        public void Describe_AStructOfNumbers_SaysItIsNumeric()
+        {
+            JsonNode description = Value(this.host.Describe(Vector3Name));
+
+            Assert.True((bool)description["numeric"]);
+        }
+
+        [Fact]
+        public void Describe_AStructWithAReference_SaysItIsNotNumeric()
+        {
+            JsonNode description = Value(this.host.Describe(typeof(Reading).FullName));
+
+            Assert.False((bool)description["numeric"]);
+        }
+
+        [Fact]
+        public void Describe_ATypeWithABaseTheScriptCanName_NamesTheBase()
+        {
+            JsonNode description = Value(this.host.Describe("Evergine.Framework.Behavior"));
+
+            Assert.Equal("Evergine.Framework.Component", (string)description["baseType"]);
+        }
+
+        [Fact]
+        public void CallOnValue_GivesWhatTheMethodReturns()
+        {
+            JsonNode answer = Value(this.host.CallOnValue(Vector3Name, Vector3Of(3, 4, 0), "length", "[]"));
+
+            Assert.Equal(5, (double)answer["result"]);
+        }
+
+        [Fact]
+        public void CallOnValue_GivesTheValueAsTheMethodLeftIt()
+        {
+            JsonNode answer = Value(this.host.CallOnValue(Vector3Name, Vector3Of(3, 4, 0), "normalize", "[]"));
+
+            Assert.Equal(0.6, (double)answer["self"]["v"]["x"], 5);
+        }
+
+        [Fact]
+        public void CallOnValue_PassesTheArguments()
+        {
+            JsonNode answer = Value(this.host.CallOnValue(Vector3Name, Vector3Of(1, 2, 3), "dot", "[" + Vector3Of(1, 1, 1) + "]"));
+
+            Assert.Equal(6, (double)answer["result"]);
+        }
+
+        [Fact]
+        public void CallOnValue_AnUnknownMethod_ReportsAnError()
+        {
+            JsonNode answer = JsonNode.Parse(this.host.CallOnValue(Vector3Name, Vector3Of(1, 2, 3), "explode", "[]"));
+
+            Assert.Equal("Vector3 has no method called 'explode'.", (string)answer["error"]);
+        }
+
+        [Fact]
+        public void GetOnValue_GivesThePropertyOfTheValue()
+        {
+            JsonNode isIdentity = Value(this.host.GetOnValue("Evergine.Mathematics.Quaternion", "{\"$s\":\"Evergine.Mathematics.Quaternion\",\"v\":{\"x\":0,\"y\":0,\"z\":0,\"w\":1}}", "isIdentity"));
+
+            Assert.True((bool)isIdentity);
+        }
+
+        [Fact]
+        public void SetStruct_AStructOfNumbersOfAnyType_AssignsIt()
+        {
+            int holder = Handle(this.host.Create(typeof(Holder).FullName, null, null));
+
+            this.host.SetStruct(holder, "limits", typeof(Range).FullName, new double[] { 1, 9 });
+            JsonNode limits = Value(this.host.Get(holder, "limits"));
+
+            Assert.Equal(9, (double)limits["v"]["max"]);
         }
 
         [Fact]
         public void Reset_ForgetsEveryHandle()
         {
-            this.host.Create("Entity", null, null);
+            this.host.Create(EntityName, null, null);
 
             this.host.Reset();
 
@@ -473,6 +639,11 @@ namespace Evergine.JavaScript.Tests
             return parsed["value"];
         }
 
+        private static string Vector3Of(double x, double y, double z)
+        {
+            return $"{{\"$s\":\"{Vector3Name}\",\"v\":{{\"x\":{x},\"y\":{y},\"z\":{z}}}}}";
+        }
+
         private static int Handle(string answer)
         {
             return (int)Value(answer)["$h"];
@@ -489,7 +660,7 @@ namespace Evergine.JavaScript.Tests
                 this.Scenes.Add(sceneJson);
             }
 
-            public void BehaviorEvent(int scriptId, string eventName, double seconds)
+            public void ScriptEvent(int scriptId, string eventName, double seconds)
             {
             }
 
@@ -522,6 +693,10 @@ namespace Evergine.JavaScript.Tests
 
         public static string NameOf<T>() => typeof(T).Name;
 
+        public static string Copy(ref int value) => "by reference";
+
+        public static string Copy(int value) => "by value";
+
         public static int Day(DayOfWeek day) => (int)day;
 
         public static void Fail() => throw new InvalidOperationException("broken on purpose");
@@ -530,6 +705,18 @@ namespace Evergine.JavaScript.Tests
     public static class Ambiguous
     {
         public static int Value => 1;
+    }
+
+    public struct Range
+    {
+        public double Min;
+
+        public double Max;
+    }
+
+    public class Holder
+    {
+        public Range Limits { get; set; }
     }
 
     public class Widget

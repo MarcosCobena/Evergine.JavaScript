@@ -37,6 +37,13 @@ namespace Evergine.JavaScript
 
         private static readonly MethodInfo RaiseMethod = typeof(ScriptHost).GetMethod(nameof(Raise), BindingFlags.NonPublic | BindingFlags.Instance);
 
+        // What a class written in the script extends, and the engine object behind each of its instances.
+        private static readonly Dictionary<Type, Func<IScriptCallbacks, int, object>> ScriptCounterparts = new Dictionary<Type, Func<IScriptCallbacks, int, object>>
+        {
+            [typeof(Component)] = (callbacks, scriptId) => new ScriptComponent(callbacks, scriptId),
+            [typeof(Behavior)] = (callbacks, scriptId) => new ScriptBehavior(callbacks, scriptId),
+        };
+
         private readonly HandleRegistry registry = new HandleRegistry();
         private readonly ScriptTypeResolver types;
         private readonly ValueMarshaller marshaller;
@@ -106,9 +113,27 @@ namespace Evergine.JavaScript
         }
 
         /// <summary>
+        /// Lists what a namespace holds directly, as <c>{ "namespaces": [...], "types": [...] }</c>, by short names.
+        /// </summary>
+        /// <param name="name">The full name of the namespace, or the empty text for the root.</param>
+        /// <returns>The answer.</returns>
+        public string Namespace(string name)
+        {
+            return Respond(() =>
+            {
+                (IReadOnlyCollection<string> namespaces, IReadOnlyCollection<string> types) = this.types.GetNamespace(name);
+                return new JsonObject
+                {
+                    ["namespaces"] = new JsonArray(namespaces.Select(child => (JsonNode)child).ToArray()),
+                    ["types"] = new JsonArray(types.Select(type => (JsonNode)type).ToArray()),
+                };
+            });
+        }
+
+        /// <summary>
         /// Describes a type.
         /// </summary>
-        /// <param name="typeName">A full or a short type name.</param>
+        /// <param name="typeName">A full type name.</param>
         /// <returns>The answer.</returns>
         public string Describe(string typeName)
         {
@@ -118,7 +143,7 @@ namespace Evergine.JavaScript
         /// <summary>
         /// Creates an object, as <c>new T(args) { init }</c> would.
         /// </summary>
-        /// <param name="typeName">A full or a short type name.</param>
+        /// <param name="typeName">A full type name.</param>
         /// <param name="argsJson">The constructor arguments, as a JSON array.</param>
         /// <param name="initJson">The members to set afterwards, as a JSON object, or nothing.</param>
         /// <returns>The answer.</returns>
@@ -139,13 +164,25 @@ namespace Evergine.JavaScript
         }
 
         /// <summary>
-        /// Creates the engine side of a behavior written in the script.
+        /// Creates the engine side of an object of a class written in the script, which extends an engine type.
         /// </summary>
-        /// <param name="scriptId">The number the script gave the behavior.</param>
+        /// <param name="baseTypeName">The full name of the engine type the class extends: Component or Behavior.</param>
+        /// <param name="scriptId">The number the script gave the object.</param>
         /// <returns>The answer.</returns>
-        public string CreateBehavior(int scriptId)
+        public string CreateScript(string baseTypeName, int scriptId)
         {
-            return Respond(() => this.marshaller.ToJson(new ScriptBehavior(this.callbacks, scriptId)));
+            return Respond(() =>
+            {
+                Type baseType = this.types.Resolve(baseTypeName);
+
+                if (!ScriptCounterparts.TryGetValue(baseType, out Func<IScriptCallbacks, int, object> create))
+                {
+                    string extensible = string.Join(" and ", ScriptCounterparts.Keys.Select(type => type.Name));
+                    throw new ScriptException($"{baseType.Name} cannot be extended from a script; only {extensible} can.");
+                }
+
+                return this.marshaller.ToJson(create(this.callbacks, scriptId));
+            });
         }
 
         /// <summary>
@@ -205,13 +242,13 @@ namespace Evergine.JavaScript
         }
 
         /// <summary>
-        /// Writes a Vector2/3/4, Quaternion or Color to a member of an object. The same as <see cref="Set"/>,
-        /// without the JSON: these are what a behavior writes every frame.
+        /// Writes a struct made only of numbers, such as a Vector3 or a Color, to a member of an object. The same
+        /// as <see cref="Set"/>, without the JSON: these are what a behavior writes every frame.
         /// </summary>
         /// <param name="handle">The object.</param>
         /// <param name="member">The member.</param>
         /// <param name="structType">The full name of the struct.</param>
-        /// <param name="components">Its components: x, y, z, w or r, g, b, a.</param>
+        /// <param name="components">Its fields, in the order <see cref="Describe"/> lists them.</param>
         /// <returns>The answer.</returns>
         public string SetStruct(int handle, string member, string structType, double[] components)
         {
@@ -237,7 +274,7 @@ namespace Evergine.JavaScript
         /// <summary>
         /// Reads a static member of a type.
         /// </summary>
-        /// <param name="typeName">A full or a short type name.</param>
+        /// <param name="typeName">A full type name.</param>
         /// <param name="member">The member.</param>
         /// <returns>The answer.</returns>
         public string GetStatic(string typeName, string member)
@@ -248,7 +285,7 @@ namespace Evergine.JavaScript
         /// <summary>
         /// Writes a static member of a type.
         /// </summary>
-        /// <param name="typeName">A full or a short type name.</param>
+        /// <param name="typeName">A full type name.</param>
         /// <param name="member">The member.</param>
         /// <param name="valueJson">The value, as JSON.</param>
         /// <returns>The answer.</returns>
@@ -264,13 +301,50 @@ namespace Evergine.JavaScript
         /// <summary>
         /// Calls a static method of a type.
         /// </summary>
-        /// <param name="typeName">A full or a short type name.</param>
+        /// <param name="typeName">A full type name.</param>
         /// <param name="method">The method.</param>
         /// <param name="argsJson">The arguments, as a JSON array.</param>
         /// <returns>The answer.</returns>
         public string CallStatic(string typeName, string method, string argsJson)
         {
             return Respond(() => this.marshaller.ToJson(this.invoker.Invoke(this.types.Resolve(typeName), null, method, ParseArray(argsJson))));
+        }
+
+        /// <summary>
+        /// Calls a method of a struct the script holds, as it would run on a C# variable: the answer is
+        /// <c>{ "result": ..., "self": ... }</c>, the struct as the method left it.
+        /// </summary>
+        /// <param name="typeName">A full type name.</param>
+        /// <param name="valueJson">The struct, as JSON.</param>
+        /// <param name="method">The method.</param>
+        /// <param name="argsJson">The arguments, as a JSON array.</param>
+        /// <returns>The answer.</returns>
+        public string CallOnValue(string typeName, string valueJson, string method, string argsJson)
+        {
+            return Respond(() =>
+            {
+                Type type = this.types.Resolve(typeName);
+                object value = this.marshaller.Convert(ParseValue(valueJson), type, type.Name);
+                object result = this.invoker.Invoke(type, value, method, ParseArray(argsJson));
+                return new JsonObject { ["result"] = this.marshaller.ToJson(result), ["self"] = this.marshaller.ToJson(value) };
+            });
+        }
+
+        /// <summary>
+        /// Reads a property of a struct the script holds.
+        /// </summary>
+        /// <param name="typeName">A full type name.</param>
+        /// <param name="valueJson">The struct, as JSON.</param>
+        /// <param name="member">The property.</param>
+        /// <returns>The answer.</returns>
+        public string GetOnValue(string typeName, string valueJson, string member)
+        {
+            return Respond(() =>
+            {
+                Type type = this.types.Resolve(typeName);
+                object value = this.marshaller.Convert(ParseValue(valueJson), type, type.Name);
+                return this.marshaller.ToJson(this.invoker.GetValue(type, value, member));
+            });
         }
 
         /// <summary>

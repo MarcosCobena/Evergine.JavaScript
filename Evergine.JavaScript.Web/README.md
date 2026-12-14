@@ -2,7 +2,7 @@
 
 Drive a running [Evergine](https://evergine.com/) web application from JavaScript.
 
-The bridge has no wrapper per engine type. A handful of operations (create, get, set, call, subscribe, and their static forms) reach the whole public API by reflection, so a script can use any component, including one added to the engine tomorrow, with nothing written for it. Every engine object a script touches is a JavaScript `Proxy` over an object that lives in C#; its members are those of the C# type, in camelCase.
+The bridge has no wrapper per engine type. A handful of operations (create, get, set, call, subscribe, and their static forms) reach the whole public API by reflection, so a script can use any component, including one added to the engine tomorrow, with nothing written for it. Types are reached through their C# namespaces, `Evergine.Framework.Entity`, and every engine object a script touches is a JavaScript `Proxy` over an object that lives in C#; its members are those of the C# type, in camelCase.
 
 It is made of two projects:
 
@@ -29,7 +29,7 @@ The application is an Evergine Blazor WebAssembly project, such as the Evergine 
 
 ### 2. Start it
 
-Call `JavaScriptBridge.Start` once, after creating the `Application`. Its argument is how the application gives the script a new, empty scene, every time the script asks for one with `Evergine.reset`: build the scene, put it on screen, and call the callback it receives with the scene once entities can be added to it, which is where a C# scene runs its own `CreateScene`.
+Call `JavaScriptBridge.Start` once, after creating the `Application`. Its argument is how the application gives the script a new, empty scene, every time the script asks for one with `EvergineJS.reset`: build the scene, put it on screen, and call the callback it receives with the scene once entities can be added to it, which is where a C# scene runs its own `CreateScene`.
 
 ```csharp
 var application = new MyApplication();
@@ -57,7 +57,7 @@ public class ScriptedScene : Scene
 
 ### 3. Load it in the page
 
-`evergine-javascript.js` is served at `_content/Evergine.JavaScript.Web/evergine-javascript.js` and defines the global `Evergine`. Load it after Blazor, with Blazor's automatic start turned off, and connect once the .NET runtime has started:
+`evergine-javascript.js` is served at `_content/Evergine.JavaScript.Web/evergine-javascript.js` and defines two globals: `Evergine`, the C# namespace, and `EvergineJS`, what the bridge adds. Load it after Blazor, with Blazor's automatic start turned off, and connect once the .NET runtime has started:
 
 ```html
 <script src="_framework/blazor.webassembly.js" autostart="false"></script>
@@ -66,17 +66,18 @@ public class ScriptedScene : Scene
 
 ```js
 await Blazor.start();
-await Evergine.connect();
+await EvergineJS.connect();
 // ... start the engine, then:
-Evergine.on("error", ({ error, where }) => console.error(where, error));
-Evergine.reset((scene) => {
-  const { Entity, Transform3D, CubeMesh, MeshRenderer, MaterialComponent } = Object.fromEntries(
-    ["Entity", "Transform3D", "CubeMesh", "MeshRenderer", "MaterialComponent"].map((name) => [name, Evergine.type(name)]));
+EvergineJS.on("error", ({ error, where }) => console.error(where, error));
+EvergineJS.reset((scene) => {
+  const { Entity } = Evergine.Framework;
+  const { Transform3D } = Evergine.Framework.Graphics;
+  const { CubeMesh, MaterialComponent, MeshRenderer } = Evergine.Components.Graphics3D;
   // ... build the scene
 });
 ```
 
-`Evergine.type` and the proxies ask the engine for the members of a type, so call them once the application has been initialized, as the playground does once its `Program` says the engine is ready.
+Namespaces, types and proxies ask the engine what they hold, so use them once the application has been initialized, as the playground does once its `Program` says the engine is ready.
 
 ### 4. Keep the engine whole when trimming
 
@@ -109,20 +110,22 @@ Only types from the assemblies the bridge is given, so that a script cannot reac
 JavaScriptBridge.Start(requestScene, ScriptHost.DefaultAssemblies.Append(typeof(MyComponent).Assembly));
 ```
 
-A type is named by its full name, `Evergine.Framework.Graphics.Transform3D`, or by its short one, `Transform3D`, when no other type among those assemblies has it.
+A type is reached through its namespace, as in C#: `Evergine.Framework.Graphics.Transform3D`, or `const { Transform3D } = Evergine.Framework.Graphics`, which reads as a `using`. There are no short names: a script that names `Transform3D` alone would stop working the day another assembly adds a type with that name. The namespaces of other assemblies, such as the application's own, are under `EvergineJS.global`, as under `global::` in C#: `EvergineJS.global.MyGame.Components.Health`.
 
 ## The JavaScript API
 
 ### `Evergine`
 
+The C# namespace `Evergine`, and nothing else: its child namespaces and types, `Evergine.Framework.Entity`, `Evergine.Mathematics.Vector3`... A name that is neither a namespace nor a type gives `undefined`. `Object.keys(Evergine.Framework)` lists what a namespace holds.
+
+### `EvergineJS`
+
 | Member | What it does |
 | --- | --- |
 | `connect(runtime)` | Finds the methods `JavaScriptBridge` exports. Returns a promise; call it once, after `Blazor.start()`. In Blazor the runtime is found on its own; anywhere else, pass the one `dotnet.create()` gave. |
-| `reset(onScene)` | Throws away every object, listener and behavior made so far and asks the application for a new, empty scene. `onScene(scene)` is called with it on the engine's next frame. After several resets in a row, only the last one's `onScene` runs, with the last one's scene. |
-| `type(name)` | The engine type with that full or short name. |
-| `on("error", listener)` | Listens to errors raised where no caller can catch them: `listener({ error, where })`, where `where` is `"reset"`, `"scene"` (thrown by `onScene`), `"<Behavior>.<method>"` or `"<event> listener"`. |
-| `Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Color` | Value types, in JavaScript. |
-| `Behavior` | The base class of per-frame logic written in JavaScript. |
+| `reset(onScene)` | Throws away every object, listener, component and behavior made so far and asks the application for a new, empty scene. `onScene(scene)` is called with it on the engine's next frame. After several resets in a row, only the last one's `onScene` runs, with the last one's scene. |
+| `global` | The root of every namespace, as `global::` in C#: `EvergineJS.global.Evergine` is `Evergine`, and the namespaces of the application's own assemblies are here too. |
+| `on("error", listener)` | Listens to errors raised where no caller can catch them: `listener({ error, where })`, where `where` is `"reset"`, `"scene"` (thrown by `onScene`), `"<Class>.<method>"` or `"<event> listener"`. |
 | `EvergineError` | What the engine's errors are thrown as. |
 
 Every other mistake, such as an unknown member or arguments that fit no overload, is thrown where it happens as an `EvergineError`.
@@ -132,35 +135,46 @@ Every other mistake, such as an unknown member or arguments that fit no overload
 The members of an object are those of its C# type, in camelCase; PascalCase works too.
 
 ```js
-const Entity = Evergine.type("Entity");
-const Transform3D = Evergine.type("Transform3D");
+const { Entity } = Evergine.Framework;
+const { Transform3D } = Evergine.Framework.Graphics;
+const { Vector3 } = Evergine.Mathematics;
 
 const entity = new Entity("Cube").addComponent(new Transform3D());
 const transform = entity.findComponent(Transform3D);
-transform.localPosition = new Evergine.Vector3(0, 1, 0);
+transform.localPosition = new Vector3(0, 1, 0);
 scene.managers.entityManager.add(entity);
 ```
 
 - `new T(args..., { init })` stands for C#'s `new T(args...) { Init = ... }`: a trailing plain object is the initializer, never an argument.
-- Static members are on the type: `Evergine.type("DefaultResourcesIDs").standardEffectID`.
+- Static members are on the type: `Evergine.Framework.DefaultResourcesIDs.standardEffectID`.
 - A type is also what a generic method takes: `entity.findComponent(Transform3D)` stands for `FindComponent<Transform3D>()`.
-- `instanceof` works with engine types, for an object of exactly that type: `component instanceof Transform3D`.
+- `instanceof` works with engine types, for an object of exactly that type, `component instanceof Transform3D`, and for an instance of a class written in JavaScript, with every C# base of the class it extends.
 - Events read as in C#, with `add` and `remove` in place of `+=` and `-=`; the listener gets the same arguments, the sender first: `body.collisionStarted.add((sender, info) => ...)`.
 - A method with `out` parameters returns them next to its result, by name: `const { result, hit } = physics.rayCast(origin, direction, 50)`.
 
-### Value types
+### Structs
 
-`Vector2`, `Vector3`, `Vector4`, `Quaternion` and `Color` are plain JavaScript classes with value semantics, as in C#: reading `transform.position` gives a copy, and changing that copy changes nothing until it is assigned back. Any other struct comes as a plain object.
+A struct is a value, as in C#: reading `transform.position` gives a copy, and changing that copy changes nothing until it is assigned back. Assigning one to another variable, `const b = a`, shares the object, as with any JavaScript object: changing `b.x` changes `a.x`. It is copied when it crosses into C#.
 
-### Behaviors
+- `Vector2`, `Vector3`, `Vector4` and `Quaternion`, in `Evergine.Mathematics`, and `Color`, in `Evergine.Common.Graphics`, are classes written in JavaScript, so the arithmetic a script does every frame never leaves JavaScript: `a.add(b)`, `v.scale(2)`, `v.normalize()`, `Vector3.up`, `Color.lerp(a, b, t)`... They have what `evergine-javascript.d.ts` declares, not every member of the C# struct.
+- Any other struct, such as `Matrix4x4` or `BoundingBox`, is a JavaScript object with its fields. Reading or writing a field stays in JavaScript; everything else is C#'s own and runs in .NET on a copy of the value: constructors, static members and methods. A method that changes the value, such as `matrix.invert()`, changes it in JavaScript too, as it would a C# variable.
 
-Extend `Evergine.Behavior` and override any of `onAttached`, `onActivated`, `start`, `update(seconds)`, `onDeactivated` and `onDetached`. `this.owner` is the entity it was added to, and `this.engine` the C# component behind it. A behavior whose method throws is reported through `on("error")` and not called again.
+### Components and behaviors written in JavaScript
+
+Extend `Evergine.Framework.Component`, or `Evergine.Framework.Behavior` for per-frame logic, and override the lifecycle methods of the C# class, in camelCase: `onLoaded`, `onAttached`, `onActivated`, `start`, `onDeactivated`, `onDetached`, `onDestroy` and, for a behavior, `update(seconds)`. The members of the C# class are there too: `this.owner` is the entity it was added to. Behind each instance, the engine holds a `ScriptComponent` or a `ScriptBehavior` that tells the script what happens to it. No other engine type can be extended. A component or behavior whose method throws is reported through `on("error")` and not called again.
 
 ```js
-class Spin extends Evergine.Behavior {
+const { Behavior } = Evergine.Framework;
+
+class Spin extends Behavior {
+  start() {
+    this.transform = this.owner.findComponent(Transform3D);
+  }
+
   update(seconds) {
-    const transform = this.owner.findComponent(Transform3D);
-    transform.localRotation = transform.localRotation.add(new Evergine.Vector3(0, seconds, 0));
+    const rotation = this.transform.localRotation;
+    rotation.y += seconds;
+    this.transform.localRotation = rotation;
   }
 }
 
@@ -173,4 +187,4 @@ entity.addComponent(new Spin());
 
 ## Declarations for an editor
 
-`evergine-javascript.d.ts`, served next to the script, declares the API and the common engine types under the `Evergine` namespace, for an editor's completion. The playground loads it into Monaco and adds [`playground.d.ts`](../samples/Playground/Evergine.Playground.Web/wwwroot/playground/playground.d.ts), which declares the globals its scripts see, as an example of exposing them without the namespace.
+`evergine-javascript.d.ts`, served next to the script, declares the API under `EvergineJS` and the common engine types in their C# namespaces, for an editor's completion. The playground loads it into Monaco and adds [`playground.d.ts`](../samples/Playground/Evergine.Playground.Web/wwwroot/playground/playground.d.ts), which declares the globals its scripts see, as an example of exposing them without the namespace.

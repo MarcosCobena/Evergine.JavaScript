@@ -77,7 +77,7 @@
     };
   }
 
-  Evergine.on("error", ({ error, where }) => reportError(error, where));
+  EvergineJS.on("error", ({ error, where }) => reportError(error, where));
 
   function reportError(error, where) {
     const location = lineOf(error);
@@ -257,28 +257,41 @@
   // Running
   // ---------------------------------------------------------------------------------------------------------
 
-  // What a script sees without asking for it, as playground.d.ts declares it.
-  const COMMON_TYPES = [
-    "Entity", "Transform3D", "Camera3D", "FreeCamera3D", "DirectionalLight", "PointLight", "SpotLight",
-    "MaterialComponent", "MeshRenderer", "CubeMesh", "SphereMesh", "PlaneMesh", "CylinderMesh", "ConeMesh",
-    "CapsuleMesh", "TorusMesh", "TeapotMesh", "PyramidMesh", "Spinner", "StandardMaterial", "Material",
-    "Effect", "RenderLayerDescription", "DefaultResourcesIDs", "MathHelper", "Font", "HorizontalAlignment", "Text3DMesh", "Text3DRenderer",
-    "PhysicsManager", "RigidBody", "StaticBody", "BoxCollider", "SphereCollider", "CapsuleCollider",
-    "CylinderCollider", "PlaneCollider", "HingeConstraint", "DistanceConstraint", "PointConstraint",
-    "FixedConstraint", "CollisionCategory", "MotionQuality", "MotorMode", "HeightFieldCollider",
-    "WheeledVehicleController", "VehicleWheel",
-  ];
+  // What a script sees without asking for it, as if a C# file had a using for each of these namespaces, as
+  // playground.d.ts declares it. Any other type is reached through Evergine, by its namespace.
+  const USINGS = {
+    "Evergine.Common.Graphics": ["Color", "RenderLayerDescription"],
+    "Evergine.Components.Cameras": ["FreeCamera3D"],
+    "Evergine.Components.Fonts": ["HorizontalAlignment", "Text3DMesh", "Text3DRenderer"],
+    "Evergine.Components.Graphics3D": [
+      "MaterialComponent", "MeshRenderer", "CubeMesh", "SphereMesh", "PlaneMesh", "CylinderMesh", "ConeMesh",
+      "CapsuleMesh", "TorusMesh", "TeapotMesh", "PyramidMesh", "Spinner",
+    ],
+    "Evergine.Framework": ["Entity", "Component", "Behavior", "DefaultResourcesIDs"],
+    "Evergine.Framework.Graphics": ["Transform3D", "Camera3D", "DirectionalLight", "PointLight", "SpotLight", "Material", "Font"],
+    "Evergine.Framework.Graphics.Effects": ["Effect"],
+    "Evergine.Framework.Graphics.Materials": ["StandardMaterial"],
+    "Evergine.Framework.Physics": [
+      "PhysicsManager", "RigidBody", "StaticBody", "BoxCollider", "SphereCollider", "CapsuleCollider",
+      "CylinderCollider", "PlaneCollider", "HeightFieldCollider", "HingeConstraint", "DistanceConstraint",
+      "PointConstraint", "FixedConstraint", "CollisionCategory", "MotionQuality", "MotorMode",
+      "WheeledVehicleController", "VehicleWheel",
+    ],
+    "Evergine.Mathematics": ["Vector2", "Vector3", "Vector4", "Quaternion", "Matrix4x4", "MathHelper"],
+  };
 
   let globals = null;
 
   function buildGlobals() {
-    const { Vector2, Vector3, Vector4, Quaternion, Color, Behavior } = Evergine;
-    const built = { Vector2, Vector3, Vector4, Quaternion, Color, Behavior, Evergine };
-    for (const name of COMMON_TYPES) {
-      try {
-        built[name] = Evergine.type(name);
-      } catch (error) {
-        console.warn(`Evergine playground: '${name}' is not available: ${error.message}`);
+    const built = { Evergine, EvergineJS };
+    for (const [namespaceName, names] of Object.entries(USINGS)) {
+      const namespace = namespaceName.split(".").reduce((parent, segment) => parent && parent[segment], EvergineJS.global);
+      for (const name of names) {
+        if (namespace && namespace[name]) {
+          built[name] = namespace[name];
+        } else {
+          console.warn(`Evergine playground: '${namespaceName}.${name}' is not available.`);
+        }
       }
     }
     return built;
@@ -286,7 +299,7 @@
 
   // The script runs against a fresh scene, on the engine's next frame, as CreateScene would in C#.
   function runScript(code) {
-    Evergine.reset((scene) => {
+    EvergineJS.reset((scene) => {
       const names = Object.keys(globals).concat("scene");
       const values = Object.values(globals).concat(scene);
       const started = performance.now();
@@ -405,7 +418,7 @@
 
     setStatus("Starting the .NET runtime…");
     await Blazor.start();
-    await Evergine.connect();
+    await EvergineJS.connect();
 
     setStatus("Loading content…");
     makeAssetUrlsRelative();
@@ -440,7 +453,7 @@
     },
 
     frameFailed(message) {
-      reportError(new Evergine.EvergineError(message), "frame");
+      reportError(new EvergineJS.EvergineError(message), "frame");
     },
   };
 

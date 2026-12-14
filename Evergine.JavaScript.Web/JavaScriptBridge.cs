@@ -56,13 +56,16 @@ namespace Evergine.JavaScript.Web
         }
 
         [JSExport]
+        public static string Namespace(string name) => Answer(started => started.Namespace(name));
+
+        [JSExport]
         public static string Describe(string typeName) => Answer(started => started.Describe(typeName));
 
         [JSExport]
         public static string Create(string typeName, string argsJson, string initJson) => Answer(started => started.Create(typeName, argsJson, initJson));
 
         [JSExport]
-        public static string CreateBehavior(int scriptId) => Answer(started => started.CreateBehavior(scriptId));
+        public static string CreateScript(string baseTypeName, int scriptId) => Answer(started => started.CreateScript(baseTypeName, scriptId));
 
         [JSExport]
         public static string Get(int handle, string member) => Answer(started => started.Get(handle, member));
@@ -92,6 +95,12 @@ namespace Evergine.JavaScript.Web
         public static string CallStatic(string typeName, string method, string argsJson) => Answer(started => started.CallStatic(typeName, method, argsJson));
 
         [JSExport]
+        public static string CallOnValue(string typeName, string valueJson, string method, string argsJson) => Answer(started => started.CallOnValue(typeName, valueJson, method, argsJson));
+
+        [JSExport]
+        public static string GetOnValue(string typeName, string valueJson, string member) => Answer(started => started.GetOnValue(typeName, valueJson, member));
+
+        [JSExport]
         public static string Subscribe(int handle, string eventName, int listenerId) => Answer(started => started.Subscribe(handle, eventName, listenerId));
 
         [JSExport]
@@ -106,8 +115,8 @@ namespace Evergine.JavaScript.Web
         [JSImport("globalThis._evergine_javascript.sceneCreated")]
         private static partial void SceneCreatedInScript(string sceneJson);
 
-        [JSImport("globalThis._evergine_javascript.behaviorEvent")]
-        private static partial void BehaviorEventInScript(int scriptId, string eventName, double seconds);
+        [JSImport("globalThis._evergine_javascript.scriptEvent")]
+        private static partial void ScriptEventInScript(int scriptId, string eventName, double seconds);
 
         [JSImport("globalThis._evergine_javascript.event")]
         private static partial void EventInScript(int listenerId, string argsJson);
@@ -136,15 +145,15 @@ namespace Evergine.JavaScript.Web
                 }
             }
 
-            public void BehaviorEvent(int scriptId, string eventName, double seconds)
+            public void ScriptEvent(int scriptId, string eventName, double seconds)
             {
                 try
                 {
-                    BehaviorEventInScript(scriptId, eventName, seconds);
+                    ScriptEventInScript(scriptId, eventName, seconds);
                 }
                 catch (JSException error)
                 {
-                    Warn("_evergine_javascript.behaviorEvent", error);
+                    Warn("_evergine_javascript.scriptEvent", error);
                 }
             }
 
