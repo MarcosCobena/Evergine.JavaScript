@@ -1,7 +1,7 @@
 Packages:
   - Id: Evergine.Core
     LocalPath: null
-    Version: 2026.11.12.682
+    Version: 2026.11.12.445
 Parameters:
   MaxSkinningWeights: 4
   SparseMorphTargets: false
