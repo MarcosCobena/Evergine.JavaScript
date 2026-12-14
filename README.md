@@ -8,7 +8,7 @@ const effect = assets.load(Effect, DefaultResourcesIDs.standardEffectID);
 // ...
 ```
 
-To use it in an application, see [its documentation](Evergine.JavaScript.Web/README.md). The [hello world](samples/HelloWorld/README.md) is the smallest example: the project Evergine Studio creates, with a script that adds a cube to its scene. The [playground](samples/Playground/README.md), a page with the engine on one side and an editor on the other, is a complete example: try it at https://marcoscobena.github.io/Evergine.JavaScript/Playground/.
+To use it in an application, see [its documentation](Evergine.JavaScript.Web/README.md). For examples, see [`samples`](samples).
 
 ## Projects
 
