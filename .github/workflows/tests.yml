@@ -30,6 +30,8 @@ jobs:
         run: dotnet test Evergine.JavaScript.sln
       - name: Test the playground
         run: dotnet test samples/Playground/Evergine.Playground.Web.sln
+      - name: Build the hello world
+        run: dotnet build samples/HelloWorld/HelloWorld.Web.sln
       # Builds Evergine.JavaScript.TestHost and runs the bridge's JavaScript against it in Node.
       - name: Test the JavaScript API
         working-directory: Evergine.JavaScript.Web/tests

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=yes"
+    />
+    <title>HelloWorld.Web</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css?family=Barlow"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="text/javascript" src="evergine.js"></script>
+  </head>
+
+  <body class="dark">
+    <div id="evergine-canvas-container"></div>
+    <div id="splash">
+      <div id="splash-content">
+        <div class="logo-container">
+          <img class="logo-img" alt="Evergine logo" />
+          <div class="separator"></div>
+        </div>
+        <div id="loading-bar" class="progress">
+          <div>
+            <strong>Loading...</strong>
+            <div class="loading-bar-container">
+              <div id="loading-bar-percentage" class="progress-bar"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- First we load web assembly code -->
+    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
+
+    <!-- Then, start loading the assets into the vfs -->
+    <script src="assets.js"></script>
+
+    <!-- The bridge, which defines the global Evergine -->
+    <script src="_content/Evergine.JavaScript.Web/evergine-javascript.js"></script>
+
+    <!-- Finally, run evergine -->
+    <script type="text/javascript">
+      var app = new App(
+        "HelloWorld.Web",
+        "HelloWorld.Web.Program",
+        new EvergineModule()
+      );
+      Blazor.start().then(async function () {
+        await Evergine.connect();
+        Evergine.on("error", ({ error, where }) => console.error(where, error));
+        // It is not mandatory to run Evergine now, but it must run after blazor is started
+        app.startEvergine();
+      });
+
+      // Program calls _evergine_ready once the application is initialized: from then on, a script can use the engine.
+      var hideSplash = _evergine_ready;
+      _evergine_ready = function () {
+        hideSplash();
+        Evergine.reset(function (scene) {
+          const Entity = Evergine.type("Entity");
+          const Transform3D = Evergine.type("Transform3D");
+          const CubeMesh = Evergine.type("CubeMesh");
+          const MeshRenderer = Evergine.type("MeshRenderer");
+          const MaterialComponent = Evergine.type("MaterialComponent");
+          const StandardMaterial = Evergine.type("StandardMaterial");
+          const Effect = Evergine.type("Effect");
+          const RenderLayerDescription = Evergine.type("RenderLayerDescription");
+          const DefaultResourcesIDs = Evergine.type("DefaultResourcesIDs");
+
+          const assets = scene.managers.assetSceneManager;
+          const effect = assets.load(Effect, DefaultResourcesIDs.standardEffectID);
+          const material = new StandardMaterial(effect, {
+            baseColor: Evergine.Color.cornflowerBlue,
+            lightingEnabled: true,
+            iblEnabled: true,
+          });
+          material.material.layerDescription = assets.load(RenderLayerDescription, DefaultResourcesIDs.opaqueRenderLayerID);
+
+          scene.managers.entityManager.add(new Entity("Cube")
+            .addComponent(new Transform3D())
+            .addComponent(new CubeMesh())
+            .addComponent(new MeshRenderer())
+            .addComponent(new MaterialComponent({ material: material.material })));
+        });
+      };
+
+      //// It is possible to delete the Evergine instance by running
+      // app.destroyEvergine();
+    </script>
+  </body>
+</html>
