@@ -1,33 +1,44 @@
-# HelloWorld
+# Hello World
 
-## Introduction
+The smallest application that drives [Evergine](https://evergine.com/) from JavaScript: a page that adds a cube to the scene made in Evergine Studio.
 
-TODO: Give a short introduction of your project. Let this section explain the objectives or the motivation behind this project.
+```js
+Evergine.reset(function (scene) {
+  // ...
+  scene.managers.entityManager.add(new Entity("Cube")
+    .addComponent(new Transform3D())
+    .addComponent(new CubeMesh())
+    .addComponent(new MeshRenderer())
+    .addComponent(new MaterialComponent({ material: material.material })));
+});
+```
 
-## Getting Started
+It is the project Evergine Studio creates with the Web (WebGL2.0) template, untouched but for what [Evergine.JavaScript](../../Evergine.JavaScript.Web/README.md) needs, so the history of this folder shows both:
 
-TODO: Guide users through getting your code up and running on their own system. In this section you can talk about:
+| File | What changes |
+| --- | --- |
+| `HelloWorld.Web/HelloWorld.Web.csproj` | References `Evergine.JavaScript.Web`. |
+| `HelloWorld.Web/Program.cs` | Starts the bridge, which hands the script the scene from Evergine Studio once it has started. |
+| `HelloWorld.Web/link-descriptor.xml` | Keeps whole every assembly a script may reach, for trimmed builds. |
+| `HelloWorld.Web/wwwroot/index.html` | Loads `evergine-javascript.js` and runs the script once the engine is ready. |
 
-1. Installation process
-2. Software dependencies
-3. Latest releases
-4. API references
+Every `Evergine.reset` gets that same scene, with whatever earlier scripts left in it: the page resets only once. An application that runs its script again, such as the [playground](../Playground/README.md), gives it a new scene every time.
 
-## Build and Test
+## Requirements
 
-TODO: Describe and show how to build your code and run the tests.
+- .NET SDK 10 (see `global.json` at the root of the repository).
+- The `wasm-tools` workload: `dotnet workload install wasm-tools`.
 
-## Contribute
+## Run it
 
-TODO: Explain how other users and developers can contribute to make your code better.
+From this folder:
 
-If you want to learn more about creating good readme files then refer the following [guidelines](https://docs.microsoft.com/en-us/azure/devops/repos/git/create-a-readme?view=azure-devops).
+```
+dotnet run --project HelloWorld.Web.Server
+```
 
-----
-Powered by **[Evergine](http://www.evergine.com)**
+Then open https://localhost:5001.
 
-LET'S CONNECT!
+## Open it in Evergine Studio
 
-- [Youtube](https://www.youtube.com/subscription_center?add_user=EvergineChannel)
-- [Twitter](https://twitter.com/EvergineTeam)
-- [Blog](http://geeks.ms/evergineteam/)
+Open `HelloWorld.weproj` from the Evergine Launcher with the Studio version that matches the project's Evergine version.

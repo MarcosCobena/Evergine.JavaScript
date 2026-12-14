@@ -2,6 +2,7 @@ using Evergine.Common.Graphics;
 using Evergine.Framework;
 using Evergine.Framework.Graphics;
 using Evergine.Framework.Services;
+using Evergine.JavaScript.Web;
 using Evergine.OpenGL;
 using Evergine.Serialization.Converters;
 using Evergine.Web;
@@ -10,10 +11,12 @@ using Microsoft.JSInterop;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using System.Text.Json.Serialization;
 
 namespace HelloWorld.Web
 {
+    [SupportedOSPlatform("browser")]
     public class Program
     {
         private static readonly Dictionary<string, WebSurface> appCanvas = new Dictionary<string, WebSurface>();
@@ -41,6 +44,19 @@ namespace HelloWorld.Web
             
             // Create app
             application = new MyApplication();
+
+            JavaScriptBridge.Start(ready =>
+            {
+                var scene = application.Container.Resolve<AssetsService>().Load<MyScene>(EvergineContent.Scenes.MyScene_wescene);
+                if (scene.IsStarted)
+                {
+                    ready(scene);
+                }
+                else
+                {
+                    scene.Started += (sender, args) => ready(scene);
+                }
+            });
 
             // Create Services
             windowsSystem = new WebWindowsSystem();

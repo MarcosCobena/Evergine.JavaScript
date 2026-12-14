@@ -3,6 +3,14 @@
   <assembly fullname="HelloWorld" />
   <assembly fullname="HelloWorld.Web" />
 
+  <!-- A script names types and members the trimmer cannot see. -->
+  <assembly fullname="Evergine.JavaScript.Web" />
+  <assembly fullname="Evergine.JavaScript" preserve="all" />
+  <assembly fullname="Evergine.Framework" preserve="all" />
+  <assembly fullname="Evergine.Components" preserve="all" />
+  <assembly fullname="Evergine.Common" preserve="all" />
+  <assembly fullname="Evergine.Mathematics" preserve="all" />
+
   <assembly fullname="Evergine.Common">
     <type fullname="Evergine.Common.IO.AssetsDirectory" />
   </assembly>

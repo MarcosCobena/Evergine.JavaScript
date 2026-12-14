@@ -43,6 +43,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Evergine.JavaScript.Web\Evergine.JavaScript.Web.csproj" />
     <ProjectReference Include="..\HelloWorld\HelloWorld.csproj" />
   </ItemGroup>
 </Project>
