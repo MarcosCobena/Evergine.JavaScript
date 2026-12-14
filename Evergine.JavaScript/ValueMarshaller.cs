@@ -87,6 +87,48 @@ namespace Evergine.JavaScript
         }
 
         /// <summary>
+        /// Gets the names the fields of a struct have in the script, in the order <see cref="ConvertStruct"/> takes
+        /// them: what it is copied through, or, for a struct the engine only hands out, the properties it is read
+        /// through.
+        /// </summary>
+        /// <param name="type">The struct type.</param>
+        /// <returns>The names, in camel case.</returns>
+        public static IEnumerable<string> GetStructFieldNames(Type type)
+        {
+            return GetCachedReadableStructMembers(type).Select(member => member.ScriptName);
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether a struct is made only of numbers, so the script can write it as a list of
+        /// them through <see cref="ConvertStruct"/>.
+        /// </summary>
+        /// <param name="type">The struct type.</param>
+        /// <returns><c>true</c> when it has fields and every one is a number.</returns>
+        public static bool IsNumericStruct(Type type)
+        {
+            StructMember[] members = GetCachedStructMembers(type);
+            return members.Length > 0 && members.All(member => IsNumber(member.ValueType));
+        }
+
+        /// <summary>
+        /// Gets the nearest base of a type that a script can name.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        /// <returns>The base, or null when it has none the script can name.</returns>
+        public Type NameableBaseOf(Type type)
+        {
+            for (Type candidate = type.BaseType; candidate != null; candidate = candidate.BaseType)
+            {
+                if (this.types.CanName(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Writes a value the way the script receives it.
         /// </summary>
         /// <param name="value">The value.</param>
@@ -144,9 +186,9 @@ namespace Evergine.JavaScript
                 ["$t"] = this.NameableTypeOf(valueType).FullName,
             };
 
-            if (value is ScriptBehavior behavior)
+            if (value is IScriptObject script)
             {
-                reference["$sid"] = behavior.ScriptId;
+                reference["$sid"] = script.ScriptId;
             }
 
             return reference;
@@ -224,11 +266,10 @@ namespace Evergine.JavaScript
         }
 
         /// <summary>
-        /// Builds one of the structs the script has its own class for (Vector2/3/4, Quaternion, Color) from its
-        /// components in declaration order, without going through JSON.
+        /// Builds a struct made only of numbers from its fields in declaration order, without going through JSON.
         /// </summary>
         /// <param name="structType">The full name of the struct the script sent.</param>
-        /// <param name="components">Its components: x, y, z, w or r, g, b, a.</param>
+        /// <param name="components">Its fields, in the order <see cref="GetStructFieldNames"/> gives them.</param>
         /// <param name="target">The type it has to become.</param>
         /// <param name="member">The member being assigned, for the message.</param>
         /// <returns>The value.</returns>
@@ -241,7 +282,7 @@ namespace Evergine.JavaScript
                 throw new ScriptException($"{member.ReflectedType?.Name}.{member.Name} expects {target.Name}, but was given a {type.FullName}.");
             }
 
-            if (!TryCreateKnownStruct(type, components, out object value))
+            if (!TryCreateKnownStruct(type, components, out object value) && !TryCreateNumericStruct(type, components, out value))
             {
                 throw new ScriptException($"{type.Name} cannot be made from ({string.Join(", ", components.Select(c => c.ToString(CultureInfo.InvariantCulture)))}).");
             }
@@ -417,6 +458,32 @@ namespace Evergine.JavaScript
             }
 
             return value != null;
+        }
+
+        private static bool TryCreateNumericStruct(Type type, double[] components, out object value)
+        {
+            value = null;
+            StructMember[] members = GetCachedStructMembers(type);
+
+            if (!IsNumericStruct(type) || components.Length != members.Length)
+            {
+                return false;
+            }
+
+            object instance = Activator.CreateInstance(type);
+
+            for (int i = 0; i < members.Length; i++)
+            {
+                if (!TryNumber(components[i], members[i].ValueType, out object field, out int _))
+                {
+                    return false;
+                }
+
+                members[i].SetValue(instance, field);
+            }
+
+            value = instance;
+            return true;
         }
 
         private static bool IsNumber(Type type)
@@ -783,6 +850,20 @@ namespace Evergine.JavaScript
             public MemberInfo Info { get; }
 
             public string ScriptName { get; }
+
+            public Type ValueType => (this.Info as FieldInfo)?.FieldType ?? ((PropertyInfo)this.Info).PropertyType;
+
+            public void SetValue(object instance, object value)
+            {
+                if (this.Info is FieldInfo field)
+                {
+                    field.SetValue(instance, value);
+                }
+                else
+                {
+                    ((PropertyInfo)this.Info).SetValue(instance, value);
+                }
+            }
         }
     }
 }

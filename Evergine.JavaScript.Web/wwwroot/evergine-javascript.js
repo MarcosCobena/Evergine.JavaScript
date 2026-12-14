@@ -1,15 +1,26 @@
-// The JavaScript face of Evergine. Every engine object a script touches is a Proxy over a handle held by the
-// C# side (ScriptHost); reading a property, writing one or calling a method becomes one synchronous call into
-// .NET, through the methods JavaScriptBridge exports with [JSExport]. Nothing here knows about any particular
-// component: the members of a type are asked for once (Describe) and the proxy is built from that, so the
-// whole public C# API is there, in camelCase.
+// The JavaScript face of Evergine. Two globals:
+//
+// - Evergine is the C# namespace Evergine and nothing else: Evergine.Framework.Entity is the type Entity, and
+//   `const { Transform3D } = Evergine.Framework.Graphics` brings a type in as a using would. A namespace asks
+//   .NET once what it holds (Namespace); a type asks once for its members (Describe).
+// - EvergineJS is what the bridge adds: connect, reset, on, EvergineError, and global, the root of every
+//   namespace, as global:: in C#, for namespaces other than Evergine.
+//
+// Every engine object a script touches is a Proxy over a handle held by the C# side (ScriptHost); reading a
+// property, writing one or calling a method becomes one synchronous call into .NET, through the methods
+// JavaScriptBridge exports with [JSExport]. Nothing here knows about any particular component: the whole public
+// C# API is there, in camelCase.
 //
 // Events read as in C#, with add and remove in place of += and -=: `body.collisionStarted.add((sender, info) => …)`.
 // Methods with out parameters return them next to the result, by name: `const { result, hit } = physics.rayCast(…)`.
 //
-// Structs are the exception. Vector2/3/4, Quaternion and Color live here as plain JavaScript classes with value
-// semantics, the same as in C#: reading transform.position gives a copy, and changing that copy changes
-// nothing until it is assigned back.
+// Structs are values, as in C#: reading transform.position gives a copy, and changing that copy changes nothing
+// until it is assigned back. Vector2, Vector3, Vector4, Quaternion and Color, which scripts do arithmetic with every
+// frame, are classes written here, in their C# namespaces, so that arithmetic stays in JavaScript. Any other struct
+// is a JavaScript object with its fields, whose constructors and methods are C#'s own and run in .NET, on a copy.
+//
+// A class can extend Evergine.Framework.Component or Evergine.Framework.Behavior. The engine object behind each of
+// its instances is a ScriptComponent or a ScriptBehavior, which tells the script when to run onAttached, update…
 
 (function () {
   "use strict";
@@ -17,6 +28,7 @@
   const ASSEMBLY = "Evergine.JavaScript.Web";
   const HANDLE = Symbol("evergine.handle");
   const TYPE_NAME = Symbol("evergine.typeName");
+  const NUMERIC_FIELDS = Symbol("evergine.numericFields");
 
   class EvergineError extends Error {
     constructor(message) {
@@ -42,7 +54,7 @@
     return answer.value;
   }
 
-  // Numbers, booleans and the value types a behavior writes every frame skip JSON on both sides.
+  // Numbers, booleans and structs made of numbers, which a behavior writes every frame, skip JSON on both sides.
   function setMember(handle, member, value) {
     if (typeof value === "number") {
       invoke("SetNumber", handle, member, value);
@@ -50,9 +62,15 @@
       invoke("SetBoolean", handle, member, value);
     } else if (value instanceof ValueType) {
       invoke("SetStruct", handle, member, value.constructor.csType, Object.values(value.toFields()));
+    } else if (isStruct(value) && value[NUMERIC_FIELDS]) {
+      invoke("SetStruct", handle, member, value[TYPE_NAME], value[NUMERIC_FIELDS].map((field) => value[field]));
     } else {
       invoke("Set", handle, member, JSON.stringify(toWire(value)));
     }
+  }
+
+  function callArgs(args) {
+    return JSON.stringify(args.map(toWire));
   }
 
   // ---------------------------------------------------------------------------------------------------------
@@ -204,13 +222,20 @@
   }
 
   const valueTypes = new Map([Vector2, Vector3, Vector4, Quaternion, Color].map((c) => [c.csType, c]));
+  for (const ValueClass of valueTypes.values()) {
+    ValueClass[TYPE_NAME] = ValueClass.csType;
+  }
 
   // ---------------------------------------------------------------------------------------------------------
   // Marshalling
   // ---------------------------------------------------------------------------------------------------------
 
   const proxies = new Map();
-  const behaviors = new Map();
+  const scripts = new Map();
+
+  function isStruct(value) {
+    return value !== null && typeof value === "object" && value[HANDLE] === undefined && value[TYPE_NAME] !== undefined;
+  }
 
   function isPlainObject(value) {
     return value !== null
@@ -242,7 +267,7 @@
       for (const [key, item] of Object.entries(value)) {
         out[key] = toWire(item);
       }
-      return value.$s ? { $s: value.$s, v: out } : out;
+      return isStruct(value) ? { $s: value[TYPE_NAME], v: out } : out;
     }
     return value;
   }
@@ -255,31 +280,73 @@
       return wire.map(fromWire);
     }
     if ("$h" in wire) {
-      if ("$sid" in wire && behaviors.has(wire.$sid)) {
-        return behaviors.get(wire.$sid);
+      if ("$sid" in wire && scripts.has(wire.$sid)) {
+        return scripts.get(wire.$sid);
       }
       return proxyFor(wire.$h, wire.$t);
     }
     if ("$s" in wire) {
-      const fields = {};
-      for (const [key, item] of Object.entries(wire.v)) {
-        fields[key] = fromWire(item);
-      }
       const known = valueTypes.get(wire.$s);
-      if (known) {
-        return known.fromFields(fields);
-      }
-      Object.defineProperty(fields, "$s", { value: wire.$s, enumerable: false });
-      return fields;
+      return known ? known.fromFields(assign({}, wire.v)) : assign(Object.create(structPrototype(wire.$s)), wire.v);
     }
     if ("$type" in wire) {
       return type(wire.$type);
     }
-    const plain = {};
-    for (const [key, item] of Object.entries(wire)) {
-      plain[key] = fromWire(item);
+    return assign({}, wire);
+  }
+
+  function assign(target, wireFields) {
+    for (const [key, item] of Object.entries(wireFields)) {
+      target[key] = fromWire(item);
     }
-    return plain;
+    return target;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------
+  // Namespaces
+  // ---------------------------------------------------------------------------------------------------------
+
+  const namespaces = new Map();
+
+  // A namespace is the types and namespaces it holds, nothing else: a name that is neither gives undefined, as an
+  // unknown member of an engine object does.
+  function namespaceFor(name) {
+    let namespace = namespaces.get(name);
+    if (namespace) {
+      return namespace;
+    }
+    let contents = null;
+    const load = () => {
+      if (!contents) {
+        const listed = invoke("Namespace", name);
+        contents = { namespaces: new Set(listed.namespaces), types: new Set(listed.types) };
+      }
+      return contents;
+    };
+    const fullName = (key) => (name ? `${name}.${key}` : key);
+    const holds = (key) => typeof key === "string" && (load().types.has(key) || load().namespaces.has(key));
+    const resolve = (key) => {
+      if (!holds(key)) {
+        return undefined;
+      }
+      return load().types.has(key) ? type(fullName(key)) : namespaceFor(fullName(key));
+    };
+    const readOnly = () => {
+      throw new EvergineError(`${name || "global"} is a namespace: what it holds cannot be changed.`);
+    };
+    namespace = new Proxy(Object.create(null), {
+      get: (target, key) => resolve(key),
+      has: (target, key) => holds(key),
+      ownKeys: () => [...load().namespaces, ...load().types],
+      getOwnPropertyDescriptor: (target, key) => (holds(key)
+        ? { get: () => resolve(key), enumerable: true, configurable: true }
+        : undefined),
+      set: readOnly,
+      defineProperty: readOnly,
+      deleteProperty: readOnly,
+    });
+    namespaces.set(name, namespace);
+    return namespace;
   }
 
   // ---------------------------------------------------------------------------------------------------------
@@ -313,6 +380,18 @@
     return typeof key === "string" ? lookup.get(key.toLowerCase()) : undefined;
   }
 
+  // What an object's members do, wherever the object comes from: a proxy over a C# object or an instance of a
+  // class written here that extends an engine type.
+  function readMember(handle, member) {
+    if (member.kind === "m") {
+      return (...args) => fromWire(invoke("Call", handle, member.name, callArgs(args)));
+    }
+    if (member.kind === "e") {
+      return eventFor(handle, member.name);
+    }
+    return fromWire(invoke("Get", handle, member.name));
+  }
+
   function proxyFor(handle, typeName) {
     const existing = proxies.get(handle);
     if (existing) {
@@ -332,16 +411,7 @@
           return () => ({ $h: handle, $t: typeName });
         }
         const member = findMember(description.lookup, key);
-        if (!member) {
-          return undefined;
-        }
-        if (member.kind === "m") {
-          return (...args) => fromWire(invoke("Call", handle, member.name, JSON.stringify(args.map(toWire))));
-        }
-        if (member.kind === "e") {
-          return eventFor(handle, member.name);
-        }
-        return fromWire(invoke("Get", handle, member.name));
+        return member ? readMember(handle, member) : undefined;
       },
       set(t, key, value) {
         if (typeof key === "symbol") {
@@ -361,6 +431,93 @@
     });
     proxies.set(handle, proxy);
     return proxy;
+  }
+
+  // The prototype of the values of a struct: its methods and the properties that are not fields, all run in C# on
+  // a copy of the value. A method that changes the value changes it here too, as on a C# variable. A struct of a
+  // type the script cannot name, such as one from System, keeps only its fields, and goes back to C# as it came.
+  const structPrototypes = new Map();
+
+  function structPrototype(typeName) {
+    let prototype = structPrototypes.get(typeName);
+    if (prototype) {
+      return prototype;
+    }
+    prototype = {};
+    Object.defineProperty(prototype, TYPE_NAME, { value: typeName });
+    structPrototypes.set(typeName, prototype);
+    let description;
+    try {
+      description = describe(typeName);
+    } catch (error) {
+      if (!(error instanceof EvergineError)) {
+        throw error;
+      }
+      return prototype;
+    }
+    const fields = new Set(description.fields);
+    Object.defineProperty(prototype, NUMERIC_FIELDS, { value: description.numeric ? description.fields : null });
+    for (const [name, kind] of Object.entries(description.members)) {
+      if (fields.has(name)) {
+        continue;
+      }
+      if (kind === "m") {
+        Object.defineProperty(prototype, name, {
+          value(...args) {
+            const answer = invoke("CallOnValue", description.name, JSON.stringify(toWire(this)), name, callArgs(args));
+            assign(this, answer.self.v);
+            return fromWire(answer.result);
+          },
+          writable: true,
+          configurable: true,
+        });
+      } else if (kind === "p") {
+        Object.defineProperty(prototype, name, {
+          get() {
+            return fromWire(invoke("GetOnValue", description.name, JSON.stringify(toWire(this)), name));
+          },
+          configurable: true,
+        });
+      }
+    }
+    return prototype;
+  }
+
+  // The prototype a class written here inherits when it extends an engine type: the C# members of an instance,
+  // and the prototype of the type's base, so that instanceof follows C#'s inheritance. It is built the first time
+  // a class extends the type.
+  function buildPrototype(prototype, description) {
+    for (const [name, kind] of Object.entries(description.members)) {
+      const member = { name, kind };
+      if (kind === "p") {
+        Object.defineProperty(prototype, name, {
+          get() { return readMember(this[HANDLE], member); },
+          set(value) { setMember(this[HANDLE], name, value); },
+          configurable: true,
+        });
+      } else {
+        Object.defineProperty(prototype, name, {
+          get() { return readMember(this[HANDLE], member); },
+          configurable: true,
+        });
+      }
+    }
+    if (description.baseType) {
+      Object.setPrototypeOf(prototype, type(description.baseType).prototype);
+    }
+  }
+
+  let nextScriptId = 1;
+
+  function createScriptObject(description, Class) {
+    const id = nextScriptId++;
+    const wire = invoke("CreateScript", description.name, id);
+    const instance = Object.create(Class.prototype);
+    Object.defineProperty(instance, HANDLE, { value: wire.$h });
+    Object.defineProperty(instance, TYPE_NAME, { value: wire.$t });
+    Object.defineProperty(instance, "scriptId", { value: id });
+    scripts.set(id, instance);
+    return instance;
   }
 
   // ---------------------------------------------------------------------------------------------------------
@@ -410,6 +567,9 @@
   // A constructor function for an engine type. `new T(args..., { init })` stands for C#'s
   // `new T(args...) { Init = ... }`: a trailing plain object is the initializer, never an argument.
   function type(typeName) {
+    if (valueTypes.has(typeName)) {
+      return valueTypes.get(typeName);
+    }
     const cached = types.get(typeName);
     if (cached) {
       return cached;
@@ -420,13 +580,17 @@
     }
     const EngineType = function () {};
     Object.defineProperty(EngineType, "name", { value: description.shortName });
+    let prototypeBuilt = false;
     const proxy = new Proxy(EngineType, {
-      construct(f, args) {
+      construct(f, args, newTarget) {
+        if (newTarget !== proxy) {
+          return createScriptObject(description, newTarget);
+        }
         const init = args.length > 0 && isPlainObject(args[args.length - 1]) ? args.pop() : null;
         return fromWire(invoke(
           "Create",
           description.name,
-          JSON.stringify(args.map(toWire)),
+          callArgs(args),
           init ? JSON.stringify(toWire(init)) : null));
       },
       apply() {
@@ -437,14 +601,20 @@
           return description.name;
         }
         if (key === Symbol.hasInstance) {
-          return (value) => value !== null && typeof value === "object" && value[TYPE_NAME] === description.name;
+          return (value) => value !== null
+            && typeof value === "object"
+            && (value[TYPE_NAME] === description.name || f.prototype.isPrototypeOf(value));
+        }
+        if (key === "prototype" && !prototypeBuilt) {
+          prototypeBuilt = true;
+          buildPrototype(f.prototype, description);
         }
         const member = findMember(description.staticLookup, key);
         if (!member) {
           return f[key];
         }
         if (member.kind === "m") {
-          return (...args) => fromWire(invoke("CallStatic", description.name, member.name, JSON.stringify(args.map(toWire))));
+          return (...args) => fromWire(invoke("CallStatic", description.name, member.name, callArgs(args)));
         }
         return fromWire(invoke("GetStatic", description.name, member.name));
       },
@@ -462,47 +632,17 @@
     return proxy;
   }
 
-  // ---------------------------------------------------------------------------------------------------------
-  // Behaviors written in JavaScript
-  // ---------------------------------------------------------------------------------------------------------
-
-  let nextBehaviorId = 1;
-
-  // Base class for per-frame logic, like C#'s Behavior. Override any of onAttached, onActivated, start,
-  // update(seconds), onDeactivated and onDetached. `this.owner` is the entity it was added to.
-  class Behavior {
-    constructor() {
-      const id = nextBehaviorId++;
-      const wire = invoke("CreateBehavior", id);
-      Object.defineProperty(this, HANDLE, { value: wire.$h });
-      Object.defineProperty(this, "scriptId", { value: id });
-      behaviors.set(id, this);
-    }
-
-    get engine() {
-      return proxyFor(this[HANDLE], "Evergine.JavaScript.ScriptBehavior");
-    }
-
-    get owner() {
-      return this.engine.owner;
-    }
-
-    get isEnabled() {
-      return this.engine.isEnabled;
-    }
-
-    set isEnabled(value) {
-      this.engine.isEnabled = value;
-    }
-  }
-
-  const behaviorMethods = {
+  // What ScriptComponent and ScriptBehavior say happened, and the method of the class that runs then: the C#
+  // method it overrides, in camelCase.
+  const scriptMethods = {
+    loaded: "onLoaded",
     attached: "onAttached",
     activated: "onActivated",
     start: "start",
     update: "update",
     deactivated: "onDeactivated",
     detached: "onDetached",
+    destroy: "onDestroy",
   };
 
   // ---------------------------------------------------------------------------------------------------------
@@ -512,15 +652,22 @@
   let pendingScene = null;
   const errorListeners = [];
 
-  // Errors raised where no caller can catch them: in a behavior, in an event listener or while the scene is built.
+  // Errors raised where no caller can catch them: in a script's class, in an event listener or while the scene is
+  // built.
   function reportError(error, where) {
     for (const listener of errorListeners) {
       listener({ error, where });
     }
   }
 
-  const api = {
+  globalThis.Evergine = namespaceFor("Evergine");
+
+  globalThis.EvergineJS = {
     EvergineError,
+
+    // The root of every namespace, as global:: in C#: EvergineJS.global.Evergine is Evergine, and the namespaces
+    // of the application's own assemblies are here too.
+    global: namespaceFor(""),
 
     // Finds the methods JavaScriptBridge exports. Call it once the .NET runtime has started. Outside Blazor, pass
     // the runtime dotnet.create() gave.
@@ -529,15 +676,12 @@
       bridge = exports.Evergine.JavaScript.Web.JavaScriptBridge;
     },
 
-    type,
-    Behavior,
-    Vector2, Vector3, Vector4, Quaternion, Color,
-
-    // Throws away every object, listener and behavior made so far and asks the application for a new, empty
-    // scene. onScene gets it on the engine's next frame, once entities can be added, as CreateScene would in C#.
+    // Throws away every object, listener, component and behavior made so far and asks the application for a new,
+    // empty scene. onScene gets it on the engine's next frame, once entities can be added, as CreateScene would in
+    // C#.
     reset(onScene) {
       pendingScene = onScene;
-      behaviors.clear();
+      scripts.clear();
       proxies.clear();
       listeners.clear();
       events.clear();
@@ -548,7 +692,7 @@
       }
     },
 
-    // The only kind is "error": `{ error, where }`, where is "reset", "scene", "<Behavior>.<method>" or
+    // The only kind is "error": `{ error, where }`, where is "reset", "scene", "<Class>.<method>" or
     // "<event> listener".
     on(kind, listener) {
       if (kind !== "error") {
@@ -557,8 +701,6 @@
       errorListeners.push(listener);
     },
   };
-
-  globalThis.Evergine = api;
 
   // Called by the C# side; see JavaScriptBridge.WebCallbacks.
   globalThis._evergine_javascript = {
@@ -575,17 +717,17 @@
       }
     },
 
-    behaviorEvent(scriptId, eventName, seconds) {
-      const behavior = behaviors.get(scriptId);
-      const method = behavior && !behavior.failed && behavior[behaviorMethods[eventName]];
+    scriptEvent(scriptId, eventName, seconds) {
+      const script = scripts.get(scriptId);
+      const method = script && !script.failed && script[scriptMethods[eventName]];
       if (typeof method !== "function") {
         return;
       }
       try {
-        method.call(behavior, seconds);
+        method.call(script, seconds);
       } catch (error) {
-        Object.defineProperty(behavior, "failed", { value: true });
-        reportError(error, `${behavior.constructor.name}.${behaviorMethods[eventName]}`);
+        Object.defineProperty(script, "failed", { value: true });
+        reportError(error, `${script.constructor.name}.${scriptMethods[eventName]}`);
       }
     },
 

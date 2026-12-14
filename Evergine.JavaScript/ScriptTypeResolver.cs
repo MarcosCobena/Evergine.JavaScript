@@ -6,19 +6,20 @@ using System.Reflection;
 namespace Evergine.JavaScript
 {
     /// <summary>
-    /// Finds engine types by the name a script gives them.
+    /// Finds engine types, and the namespaces they live in, by the names a script gives them.
     /// </summary>
     /// <remarks>
-    /// A script may write the full name, <c>Evergine.Framework.Graphics.Transform3D</c>, or only the short one,
-    /// <c>Transform3D</c>, the way a C# file with the right usings would. Only the assemblies given at
-    /// construction are searched, so a script cannot reach into the runtime or the file system by naming a type.
+    /// A script names a type by its full name, <c>Evergine.Framework.Graphics.Transform3D</c>, as it reaches it
+    /// through its namespaces: a short name would stop meaning the same type the day another assembly adds one
+    /// with that name. Only the assemblies given at construction are searched, so a script cannot reach into the
+    /// runtime or the file system by naming a type.
     /// </remarks>
     public class ScriptTypeResolver
     {
         private readonly IReadOnlyList<Assembly> assemblies;
         private readonly Dictionary<string, Type> resolved = new Dictionary<string, Type>(StringComparer.Ordinal);
         private readonly Dictionary<Type, bool> nameable = new Dictionary<Type, bool>();
-        private Dictionary<string, List<Type>> byShortName;
+        private Dictionary<string, NamespaceContents> namespaces;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ScriptTypeResolver"/> class.
@@ -32,7 +33,7 @@ namespace Evergine.JavaScript
         /// <summary>
         /// Resolves a type name.
         /// </summary>
-        /// <param name="name">A full or a short type name.</param>
+        /// <param name="name">A full type name.</param>
         /// <returns>The type.</returns>
         public Type Resolve(string name)
         {
@@ -41,13 +42,12 @@ namespace Evergine.JavaScript
                 throw new ScriptException("A type name is needed.");
             }
 
-            if (this.resolved.TryGetValue(name, out Type type))
+            if (!this.resolved.TryGetValue(name, out Type type))
             {
-                return type;
+                type = this.FindByFullName(name) ?? throw new ScriptException($"There is no type called '{name}'.");
+                this.resolved[name] = type;
             }
 
-            type = this.FindByFullName(name) ?? this.FindByShortName(name);
-            this.resolved[name] = type;
             return type;
         }
 
@@ -67,6 +67,26 @@ namespace Evergine.JavaScript
             return canName;
         }
 
+        /// <summary>
+        /// Lists what a namespace holds directly: its child namespaces and its types, by their short names.
+        /// </summary>
+        /// <param name="name">The full name of the namespace, or the empty text for the root, as <c>global::</c>.</param>
+        /// <returns>The short names of its child namespaces and of its types.</returns>
+        public (IReadOnlyCollection<string> Namespaces, IReadOnlyCollection<string> Types) GetNamespace(string name)
+        {
+            if (this.namespaces == null)
+            {
+                this.namespaces = this.IndexNamespaces();
+            }
+
+            if (!this.namespaces.TryGetValue(name ?? string.Empty, out NamespaceContents contents))
+            {
+                throw new ScriptException($"There is no namespace called '{name}'.");
+            }
+
+            return (contents.Namespaces, contents.Types);
+        }
+
         private Type FindByFullName(string name)
         {
             foreach (Assembly assembly in this.assemblies)
@@ -82,29 +102,42 @@ namespace Evergine.JavaScript
             return null;
         }
 
-        private Type FindByShortName(string name)
+        // A namespace no type lives in directly, such as Evergine, is still listed: it is the way to its children.
+        private Dictionary<string, NamespaceContents> IndexNamespaces()
         {
-            if (this.byShortName == null)
+            var index = new Dictionary<string, NamespaceContents>(StringComparer.Ordinal) { [string.Empty] = new NamespaceContents() };
+            IEnumerable<Type> types = this.assemblies
+                .SelectMany(assembly => assembly.GetExportedTypes())
+                .Where(type => !type.IsNested && !type.IsGenericTypeDefinition);
+
+            foreach (Type type in types)
             {
-                this.byShortName = this.assemblies
-                    .SelectMany(assembly => assembly.GetExportedTypes())
-                    .Where(type => !type.IsNested && !type.IsGenericTypeDefinition)
-                    .GroupBy(type => type.Name, StringComparer.Ordinal)
-                    .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+                string parent = string.Empty;
+
+                foreach (string segment in (type.Namespace ?? string.Empty).Split('.', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string child = parent.Length == 0 ? segment : $"{parent}.{segment}";
+                    index[parent].Namespaces.Add(segment);
+
+                    if (!index.ContainsKey(child))
+                    {
+                        index[child] = new NamespaceContents();
+                    }
+
+                    parent = child;
+                }
+
+                index[parent].Types.Add(type.Name);
             }
 
-            if (!this.byShortName.TryGetValue(name, out List<Type> candidates))
-            {
-                throw new ScriptException($"There is no type called '{name}'.");
-            }
+            return index;
+        }
 
-            if (candidates.Count > 1)
-            {
-                string options = string.Join(", ", candidates.Select(candidate => candidate.FullName));
-                throw new ScriptException($"'{name}' could be any of {options}. Use the full name.");
-            }
+        private class NamespaceContents
+        {
+            public SortedSet<string> Namespaces { get; } = new SortedSet<string>(StringComparer.Ordinal);
 
-            return candidates[0];
+            public SortedSet<string> Types { get; } = new SortedSet<string>(StringComparer.Ordinal);
         }
     }
 }

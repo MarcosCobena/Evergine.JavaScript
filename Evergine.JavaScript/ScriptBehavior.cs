@@ -4,14 +4,14 @@ using Evergine.Framework;
 namespace Evergine.JavaScript
 {
     /// <summary>
-    /// The engine side of a behavior written in the script.
+    /// The engine side of a behavior written in the script, as <c>class Spin extends Evergine.Framework.Behavior</c>.
     /// </summary>
     /// <remarks>
     /// The engine needs a real <see cref="Behavior"/> to schedule: one that attaches to an entity, is updated in
     /// order with the others and goes away with its scene. This is that behavior, and all it does is tell the
     /// script, by number, what happened to it. The script keeps the object with the code.
     /// </remarks>
-    public class ScriptBehavior : Behavior
+    public class ScriptBehavior : Behavior, IScriptObject
     {
         private readonly IScriptCallbacks callbacks;
 
@@ -26,10 +26,15 @@ namespace Evergine.JavaScript
             this.ScriptId = scriptId;
         }
 
-        /// <summary>
-        /// Gets the number the script gave the behavior.
-        /// </summary>
+        /// <inheritdoc/>
         public int ScriptId { get; }
+
+        /// <inheritdoc/>
+        protected override void OnLoaded()
+        {
+            base.OnLoaded();
+            this.callbacks.ScriptEvent(this.ScriptId, "loaded", 0);
+        }
 
         /// <inheritdoc/>
         protected override bool OnAttached()
@@ -39,7 +44,7 @@ namespace Evergine.JavaScript
                 return false;
             }
 
-            this.callbacks.BehaviorEvent(this.ScriptId, "attached", 0);
+            this.callbacks.ScriptEvent(this.ScriptId, "attached", 0);
             return true;
         }
 
@@ -47,34 +52,41 @@ namespace Evergine.JavaScript
         protected override void OnActivated()
         {
             base.OnActivated();
-            this.callbacks.BehaviorEvent(this.ScriptId, "activated", 0);
+            this.callbacks.ScriptEvent(this.ScriptId, "activated", 0);
         }
 
         /// <inheritdoc/>
         protected override void Start()
         {
             base.Start();
-            this.callbacks.BehaviorEvent(this.ScriptId, "start", 0);
+            this.callbacks.ScriptEvent(this.ScriptId, "start", 0);
         }
 
         /// <inheritdoc/>
         protected override void OnDeactivated()
         {
             base.OnDeactivated();
-            this.callbacks.BehaviorEvent(this.ScriptId, "deactivated", 0);
+            this.callbacks.ScriptEvent(this.ScriptId, "deactivated", 0);
         }
 
         /// <inheritdoc/>
         protected override void OnDetached()
         {
             base.OnDetached();
-            this.callbacks.BehaviorEvent(this.ScriptId, "detached", 0);
+            this.callbacks.ScriptEvent(this.ScriptId, "detached", 0);
+        }
+
+        /// <inheritdoc/>
+        protected override void OnDestroy()
+        {
+            base.OnDestroy();
+            this.callbacks.ScriptEvent(this.ScriptId, "destroy", 0);
         }
 
         /// <inheritdoc/>
         protected override void Update(TimeSpan gameTime)
         {
-            this.callbacks.BehaviorEvent(this.ScriptId, "update", gameTime.TotalSeconds);
+            this.callbacks.ScriptEvent(this.ScriptId, "update", gameTime.TotalSeconds);
         }
     }
 }

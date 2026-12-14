@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Evergine, takeErrors } from "./host.mjs";
+import { TestHost, takeErrors } from "./host.mjs";
 
-const Gadget = Evergine.type("Gadget");
+const { Gadget } = TestHost;
 
 test("a listener added to an event is called when C# raises it", () => {
   const gadget = new Gadget();

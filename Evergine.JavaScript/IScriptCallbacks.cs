@@ -13,12 +13,14 @@ namespace Evergine.JavaScript
         void SceneCreated(string sceneJson);
 
         /// <summary>
-        /// Something happened to a behavior written in the script.
+        /// Something happened to a component or a behavior written in the script.
         /// </summary>
-        /// <param name="scriptId">The number the script gave the behavior.</param>
-        /// <param name="eventName">One of attached, activated, start, update, deactivated or detached.</param>
+        /// <param name="scriptId">The number the script gave it.</param>
+        /// <param name="eventName">
+        /// One of loaded, attached, activated, start, update (only for a behavior), deactivated, detached or destroy.
+        /// </param>
         /// <param name="seconds">For update, the time since the previous frame; otherwise zero.</param>
-        void BehaviorEvent(int scriptId, string eventName, double seconds);
+        void ScriptEvent(int scriptId, string eventName, double seconds);
 
         /// <summary>
         /// An engine event the script subscribed to was raised.

@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Evergine } from "./host.mjs";
+import { EvergineJS, TestHost } from "./host.mjs";
 
-const Gadget = Evergine.type("Gadget");
+const { Gadget, Overloads } = TestHost;
 
 test("EvergineError is an Error", () => {
-  assert.ok(new Evergine.EvergineError("x") instanceof Error);
+  assert.ok(new EvergineJS.EvergineError("x") instanceof Error);
 });
 
 test("an exception thrown by a C# method reaches the script as an EvergineError with its message", () => {
-  assert.throws(() => Evergine.type("Overloads").fail(), { name: "EvergineError", message: /broken on purpose/ });
+  assert.throws(() => Overloads.fail(), { name: "EvergineError", message: /broken on purpose/ });
 });
 
 test("arguments that fit no overload throw", () => {
@@ -24,13 +24,13 @@ test("a value of the wrong type throws", () => {
 test("a script can catch an EvergineError and carry on", () => {
   const gadget = new Gadget("still here");
   try {
-    Evergine.type("Overloads").fail();
+    Overloads.fail();
   } catch (error) {
-    assert.ok(error instanceof Evergine.EvergineError);
+    assert.ok(error instanceof EvergineJS.EvergineError);
   }
   assert.equal(gadget.name, "still here");
 });
 
 test("on throws for a kind it does not know", () => {
-  assert.throws(() => Evergine.on("nothing", () => {}), { name: "EvergineError" });
+  assert.throws(() => EvergineJS.on("nothing", () => {}), { name: "EvergineError" });
 });

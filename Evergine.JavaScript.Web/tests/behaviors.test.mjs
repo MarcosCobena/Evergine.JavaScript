@@ -2,75 +2,123 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Evergine, inNewScene, takeErrors, tick } from "./host.mjs";
 
-const Entity = Evergine.type("Entity");
+const { Behavior, Component, Entity } = Evergine.Framework;
+const { Transform3D } = Evergine.Framework.Graphics;
 
-class Recorder extends Evergine.Behavior {
+class Recorder extends Behavior {
   calls = [];
+  onLoaded() { this.calls.push("onLoaded"); }
   onAttached() { this.calls.push("onAttached"); }
   onActivated() { this.calls.push("onActivated"); }
   start() { this.calls.push("start"); }
   update(seconds) { this.calls.push(`update ${seconds}`); }
   onDeactivated() { this.calls.push("onDeactivated"); }
   onDetached() { this.calls.push("onDetached"); }
+  onDestroy() { this.calls.push("onDestroy"); }
 }
 
-function addRecorder() {
+class Marker extends Component {
+  calls = [];
+  onLoaded() { this.calls.push("onLoaded"); }
+  onAttached() { this.calls.push("onAttached"); }
+  onActivated() { this.calls.push("onActivated"); }
+  start() { this.calls.push("start"); }
+  onDeactivated() { this.calls.push("onDeactivated"); }
+  onDetached() { this.calls.push("onDetached"); }
+  onDestroy() { this.calls.push("onDestroy"); }
+}
+
+function add(ScriptType) {
   return inNewScene((scene) => {
-    const behavior = new Recorder();
-    const entity = new Entity("e").addComponent(behavior);
+    const script = new ScriptType();
+    const entity = new Entity("e").addComponent(script);
     scene.managers.entityManager.add(entity);
-    return { scene, entity, behavior };
+    return { scene, entity, script };
   });
 }
 
-test("a behavior is attached, activated and started, in that order", () => {
-  const { behavior } = addRecorder();
-  assert.deepEqual(behavior.calls.slice(0, 3), ["onAttached", "onActivated", "start"]);
+test("a behavior is loaded, attached, activated and started, in that order", () => {
+  const { script } = add(Recorder);
+  assert.deepEqual(script.calls.slice(0, 4), ["onLoaded", "onAttached", "onActivated", "start"]);
 });
 
 test("update gets the seconds of every frame", () => {
-  const { behavior } = addRecorder();
-  behavior.calls.length = 0;
+  const { script } = add(Recorder);
+  script.calls.length = 0;
   tick(0.25);
   tick(0.5);
-  assert.deepEqual(behavior.calls, ["update 0.25", "update 0.5"]);
+  assert.deepEqual(script.calls, ["update 0.25", "update 0.5"]);
 });
 
-test("owner is the entity the behavior was added to", () => {
-  const { entity, behavior } = addRecorder();
-  assert.equal(behavior.owner, entity);
+test("a component is loaded, attached, activated and started, in that order", () => {
+  const { script } = add(Marker);
+  assert.deepEqual(script.calls.slice(0, 4), ["onLoaded", "onAttached", "onActivated", "start"]);
 });
 
-test("findComponent gives back the JavaScript behavior, not its engine side", () => {
-  const { entity, behavior } = addRecorder();
-  assert.equal(entity.findComponent(Evergine.type("Evergine.JavaScript.ScriptBehavior")), behavior);
+test("a component is not updated", () => {
+  const { script } = add(Marker);
+  script.calls.length = 0;
+  tick(0.25);
+  assert.deepEqual(script.calls, []);
 });
 
-test("engine is the C# behavior behind it", () => {
-  const { behavior } = addRecorder();
-  assert.equal(behavior.engine.scriptId, behavior.scriptId);
+test("owner is the entity the component was added to", () => {
+  const { entity, script } = add(Marker);
+  assert.equal(script.owner, entity);
+});
+
+test("the members of the C# base are there", () => {
+  const { script } = add(Recorder);
+  assert.equal(script.isEnabled, true);
+  assert.equal(typeof script.scriptId, "number");
+});
+
+test("findComponent gives back the JavaScript object, not its engine side", () => {
+  const { entity, script } = add(Recorder);
+  assert.equal(entity.findComponent(Evergine.JavaScript.ScriptBehavior), script);
+});
+
+test("a JavaScript behavior is an instance of Behavior and of Component, as in C#", () => {
+  const behavior = new Recorder();
+  assert.equal(behavior instanceof Recorder, true);
+  assert.equal(behavior instanceof Behavior, true);
+  assert.equal(behavior instanceof Component, true);
+});
+
+test("a JavaScript component is not an instance of Behavior", () => {
+  assert.equal(new Marker() instanceof Behavior, false);
+});
+
+test("Behavior on its own cannot be created, because it is abstract", () => {
+  assert.throws(() => new Behavior(), { name: "EvergineError", message: "Behavior is abstract and cannot be created." });
+});
+
+test("a type with no script counterpart cannot be extended", () => {
+  class Moved extends Transform3D {}
+  assert.throws(() => new Moved(), { name: "EvergineError", message: "Transform3D cannot be extended from a script; only Component and Behavior can." });
 });
 
 test("disabling a behavior deactivates it and stops its updates", () => {
-  const { behavior } = addRecorder();
-  behavior.isEnabled = false;
+  const { script } = add(Recorder);
+  script.isEnabled = false;
   tick(0.1);
-  assert.equal(behavior.isEnabled, false);
-  assert.equal(behavior.calls.includes("onDeactivated"), true);
-  assert.equal(behavior.calls.at(-1), "onDeactivated");
+  assert.equal(script.isEnabled, false);
+  assert.equal(script.calls.includes("onDeactivated"), true);
+  assert.equal(script.calls.at(-1), "onDeactivated");
 });
 
-test("removing its entity detaches it", () => {
-  const { scene, entity, behavior } = addRecorder();
+test("removing its entity detaches and destroys it", () => {
+  const { scene, entity, script } = add(Marker);
   scene.managers.entityManager.remove(entity);
   tick();
-  assert.equal(behavior.calls.includes("onDetached"), true);
+  assert.equal(script.calls.includes("onDetached"), true);
+  assert.equal(script.calls.at(-1), "onDestroy");
 });
 
 test("a behavior that throws is reported once and not called again", () => {
   takeErrors();
   let updates = 0;
-  class Broken extends Evergine.Behavior {
+  class Broken extends Behavior {
     update() {
       updates++;
       throw new Error("update failed");

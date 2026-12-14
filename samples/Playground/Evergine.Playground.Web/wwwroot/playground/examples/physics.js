@@ -19,15 +19,13 @@ physics.timeScale = 1;
 // physics.debugFlags = "Colliders, Constraints";
 // scene.managers.renderManager.debugLines = true;
 
-const Application = Evergine.type("Evergine.Framework.Application");
-const GraphicsPresenter = Evergine.type("Evergine.Framework.Services.GraphicsPresenter");
-const GraphicsContext = Evergine.type("Evergine.Common.Graphics.GraphicsContext");
-const VertexPositionNormal = Evergine.type("Evergine.Common.Graphics.VertexFormats.VertexPositionNormal");
-const BufferDescription = Evergine.type("Evergine.Common.Graphics.BufferDescription");
-const VertexBuffer = Evergine.type("Evergine.Framework.Graphics.VertexBuffer");
-const Mesh = Evergine.type("Evergine.Framework.Graphics.Mesh");
-const Model = Evergine.type("Evergine.Framework.Graphics.Model");
-const MeshComponent = Evergine.type("Evergine.Components.Graphics3D.MeshComponent");
+// Any type is reached through its namespace, as in C#.
+const { Application } = Evergine.Framework;
+const { BufferDescription, GraphicsContext } = Evergine.Common.Graphics;
+const { VertexPositionNormal } = Evergine.Common.Graphics.VertexFormats;
+const { Mesh, Model, VertexBuffer } = Evergine.Framework.Graphics;
+const { GraphicsPresenter } = Evergine.Framework.Services;
+const { MeshComponent } = Evergine.Components.Graphics3D;
 
 entities.add(new Entity("sun")
   .addComponent(new Transform3D({ localRotation: new Vector3(-0.8, 0.7, 0) }))

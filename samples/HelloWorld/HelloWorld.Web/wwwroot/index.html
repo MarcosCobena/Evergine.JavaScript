@@ -40,7 +40,7 @@
     <!-- Then, start loading the assets into the vfs -->
     <script src="assets.js"></script>
 
-    <!-- The bridge, which defines the global Evergine -->
+    <!-- The bridge, which defines the globals Evergine, the C# namespace, and EvergineJS -->
     <script src="_content/Evergine.JavaScript.Web/evergine-javascript.js"></script>
 
     <!-- Finally, run evergine -->
@@ -51,8 +51,8 @@
         new EvergineModule()
       );
       Blazor.start().then(async function () {
-        await Evergine.connect();
-        Evergine.on("error", ({ error, where }) => console.error(where, error));
+        await EvergineJS.connect();
+        EvergineJS.on("error", ({ error, where }) => console.error(where, error));
         // It is not mandatory to run Evergine now, but it must run after blazor is started
         app.startEvergine();
       });
@@ -61,21 +61,18 @@
       var hideSplash = _evergine_ready;
       _evergine_ready = function () {
         hideSplash();
-        Evergine.reset(function (scene) {
-          const Entity = Evergine.type("Entity");
-          const Transform3D = Evergine.type("Transform3D");
-          const CubeMesh = Evergine.type("CubeMesh");
-          const MeshRenderer = Evergine.type("MeshRenderer");
-          const MaterialComponent = Evergine.type("MaterialComponent");
-          const StandardMaterial = Evergine.type("StandardMaterial");
-          const Effect = Evergine.type("Effect");
-          const RenderLayerDescription = Evergine.type("RenderLayerDescription");
-          const DefaultResourcesIDs = Evergine.type("DefaultResourcesIDs");
+        EvergineJS.reset(function (scene) {
+          const { Color, RenderLayerDescription } = Evergine.Common.Graphics;
+          const { CubeMesh, MaterialComponent, MeshRenderer } = Evergine.Components.Graphics3D;
+          const { DefaultResourcesIDs, Entity } = Evergine.Framework;
+          const { Transform3D } = Evergine.Framework.Graphics;
+          const { Effect } = Evergine.Framework.Graphics.Effects;
+          const { StandardMaterial } = Evergine.Framework.Graphics.Materials;
 
           const assets = scene.managers.assetSceneManager;
           const effect = assets.load(Effect, DefaultResourcesIDs.standardEffectID);
           const material = new StandardMaterial(effect, {
-            baseColor: Evergine.Color.cornflowerBlue,
+            baseColor: Color.cornflowerBlue,
             lightingEnabled: true,
             iblEnabled: true,
           });

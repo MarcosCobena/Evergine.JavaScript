@@ -1,6 +1,7 @@
 // Behaviors written in JavaScript.
 // Extend Behavior and override update(seconds), like a C# Behavior overrides Update(TimeSpan).
-// It also has onAttached, onActivated, start, onDeactivated and onDetached, and `this.owner` is its entity.
+// It also has onLoaded, onAttached, onActivated, start, onDeactivated, onDetached and onDestroy, and
+// `this.owner` is its entity. Extend Component instead for one that is not updated every frame.
 
 const assets = scene.managers.assetSceneManager;
 const entities = scene.managers.entityManager;

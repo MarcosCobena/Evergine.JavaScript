@@ -7,6 +7,23 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const framework = `${here}../../Evergine.JavaScript.TestHost/bin/Release/net10.0/wwwroot/_framework/dotnet.js`;
 const script = `${here}../wwwroot/evergine-javascript.js`;
 
+// How many times the script has called into .NET, for the tests that check a value stays in JavaScript.
+export const bridgeCalls = { count: 0 };
+
+function counted(bridge) {
+  return new Proxy(bridge, {
+    get(target, key) {
+      const member = target[key];
+      return typeof member === "function"
+        ? (...args) => {
+          bridgeCalls.count++;
+          return member(...args);
+        }
+        : member;
+    },
+  });
+}
+
 // runMain says whether the test host's Main, which starts the bridge as an application would, runs first.
 export async function startRuntime({ runMain }) {
   const { dotnet } = await import(pathToFileURL(framework));
@@ -15,6 +32,12 @@ export async function startRuntime({ runMain }) {
     await runtime.runMain();
   }
   await import(pathToFileURL(script));
-  await globalThis.Evergine.connect(runtime);
+  await globalThis.EvergineJS.connect({
+    async getAssemblyExports(assemblyName) {
+      const exports = await runtime.getAssemblyExports(assemblyName);
+      const bridge = counted(exports.Evergine.JavaScript.Web.JavaScriptBridge);
+      return { Evergine: { JavaScript: { Web: { JavaScriptBridge: bridge } } } };
+    },
+  });
   return runtime;
 }

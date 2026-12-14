@@ -20,7 +20,9 @@ namespace Evergine.JavaScript
     /// it: by how many arguments there are and how well each one fits, using <see cref="ValueMarshaller.TryConvert"/>
     /// to judge the fit. A generic method takes its type arguments from the front of the argument list, so
     /// <c>findComponent(Transform3D)</c> can bind to <c>FindComponent&lt;Transform3D&gt;()</c> as well as to
-    /// <c>FindComponent(typeof(Transform3D))</c>. When both fit equally, the one that is not generic wins.
+    /// <c>FindComponent(typeof(Transform3D))</c>. When both fit equally, the one that is not generic wins, and then
+    /// the one that takes its arguments by value, as <c>Color.Lerp(Color, Color, float)</c> does next to the overload
+    /// that takes them by reference.
     /// </para>
     /// <para>
     /// An <c>out</c> parameter takes no argument from the script: its value comes back with the result, through
@@ -49,15 +51,17 @@ namespace Evergine.JavaScript
 
         /// <summary>
         /// Lists what a script can do with a type, so it can tell a property from a method without asking every time.
+        /// A struct also lists its fields, which the script holds as they are rather than asking for them.
         /// </summary>
         /// <param name="type">The type.</param>
         /// <returns>Its description.</returns>
         public JsonObject Describe(Type type)
         {
-            return new JsonObject
+            var description = new JsonObject
             {
                 ["name"] = type.FullName,
                 ["shortName"] = type.Name,
+                ["baseType"] = this.marshaller.NameableBaseOf(type)?.FullName,
                 ["isValueType"] = type.IsValueType,
                 ["isEnum"] = type.IsEnum,
                 ["isAbstract"] = type.IsAbstract,
@@ -65,6 +69,14 @@ namespace Evergine.JavaScript
                 ["members"] = DescribeMembers(type, InstanceMembers),
                 ["statics"] = DescribeMembers(type, StaticMembers),
             };
+
+            if (type.IsValueType && !type.IsPrimitive && !type.IsEnum)
+            {
+                description["fields"] = new JsonArray(ValueMarshaller.GetStructFieldNames(type).Select(name => (JsonNode)name).ToArray());
+                description["numeric"] = ValueMarshaller.IsNumericStruct(type);
+            }
+
+            return description;
         }
 
         /// <summary>
@@ -327,6 +339,7 @@ namespace Evergine.JavaScript
                 .Where(binding => binding != null)
                 .OrderByDescending(binding => binding.Score)
                 .ThenBy(binding => binding.IsGeneric)
+                .ThenBy(binding => binding.HasOutputs)
                 .ThenBy(binding => binding.Method.GetParameters().Length)
                 .FirstOrDefault();
 

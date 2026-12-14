@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Evergine } from "./host.mjs";
+import { Evergine, TestHost } from "./host.mjs";
 
-const Gadget = Evergine.type("Gadget");
-const Entity = Evergine.type("Entity");
-const Transform3D = Evergine.type("Transform3D");
+const { Gadget, Overloads, Widget, Widgets } = TestHost;
+const { Entity } = Evergine.Framework;
+const { Transform3D } = Evergine.Framework.Graphics;
 
 test("new calls the constructor that takes the arguments", () => {
   assert.equal(new Gadget("probe").name, "probe");
@@ -82,18 +82,16 @@ test("a type is what a generic method takes as its type argument", () => {
 });
 
 test("a type can be passed as a type argument to a static generic method", () => {
-  assert.equal(Evergine.type("Overloads").nameOf(Gadget), "Gadget");
+  assert.equal(Overloads.nameOf(Gadget), "Gadget");
 });
 
 test("overloads are told apart by their arguments", () => {
-  const Overloads = Evergine.type("Overloads");
   assert.equal(Overloads.pick(1), "int");
   assert.equal(Overloads.pick("text"), "string");
   assert.equal(Overloads.pick(new Gadget()), "gadget");
 });
 
 test("enums are written by name and read as names", () => {
-  const Overloads = Evergine.type("Overloads");
   assert.equal(Overloads.day("Friday"), 5);
 });
 
@@ -123,8 +121,8 @@ test("instanceof tells an object's type", () => {
 });
 
 test("an object of a type the script cannot name comes as its nearest base it can", () => {
-  const widget = Evergine.type("Widgets").make();
-  assert.equal(widget instanceof Evergine.type("Widget"), true);
+  const widget = Widgets.make();
+  assert.equal(widget instanceof Widget, true);
   assert.equal(widget.size, 3);
 });
 

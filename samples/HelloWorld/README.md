@@ -3,7 +3,9 @@
 The smallest application that drives [Evergine](https://evergine.com/) from JavaScript: a page that adds a cube to the scene made in Evergine Studio.
 
 ```js
-Evergine.reset(function (scene) {
+EvergineJS.reset(function (scene) {
+  const { Entity } = Evergine.Framework;
+  const { Transform3D } = Evergine.Framework.Graphics;
   // ...
   scene.managers.entityManager.add(new Entity("Cube")
     .addComponent(new Transform3D())
@@ -22,7 +24,7 @@ It is the project Evergine Studio creates with the Web (WebGL2.0) template, unto
 | `HelloWorld.Web/link-descriptor.xml` | Keeps whole every assembly a script may reach, for trimmed builds. |
 | `HelloWorld.Web/wwwroot/index.html` | Loads `evergine-javascript.js` and runs the script once the engine is ready. |
 
-Every `Evergine.reset` gets that same scene, with whatever earlier scripts left in it: the page resets only once. An application that runs its script again, such as the [playground](../Playground/README.md), gives it a new scene every time.
+Every `EvergineJS.reset` gets that same scene, with whatever earlier scripts left in it: the page resets only once. An application that runs its script again, such as the [playground](../Playground/README.md), gives it a new scene every time.
 
 ## Requirements
 
