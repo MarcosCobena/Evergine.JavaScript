@@ -15,9 +15,10 @@
 // Methods with out parameters return them next to the result, by name: `const { result, hit } = physics.rayCast(…)`.
 //
 // Structs are values, as in C#: reading transform.position gives a copy, and changing that copy changes nothing
-// until it is assigned back. Vector2, Vector3, Vector4, Quaternion and Color, which scripts do arithmetic with every
-// frame, are classes written here, in their C# namespaces, so that arithmetic stays in JavaScript. Any other struct
-// is a JavaScript object with its fields, whose constructors and methods are C#'s own and run in .NET, on a copy.
+// until it is assigned back. A struct is a JavaScript object with its fields, whose constructors and methods are C#'s
+// own and run in .NET, on a copy. Vector2, Vector3, Vector4, Quaternion and Color, which scripts do arithmetic with
+// every frame, are classes written here, in their C# namespaces, so that arithmetic stays in JavaScript; whatever
+// they do not implement is C#'s, as in any other struct.
 //
 // A class can extend Evergine.Framework.Component or Evergine.Framework.Behavior. The engine object behind each of
 // its instances is a ScriptComponent or a ScriptBehavior, which tells the script when to run onAttached, update…
@@ -79,9 +80,17 @@
 
   class ValueType {}
 
+  // The C# constructors not written here: new Vector3(2), new Vector4(vector3, 1), new Color("#ff8000")...
+  function createInCSharp(ValueClass, args) {
+    return fromWire(invoke("Create", ValueClass.csType, callArgs([...args]), null));
+  }
+
   class Vector2 extends ValueType {
     constructor(x = 0, y = 0) {
       super();
+      if (arguments.length !== 0 && arguments.length !== 2) {
+        return createInCSharp(Vector2, arguments);
+      }
       this.x = x;
       this.y = y;
     }
@@ -101,6 +110,9 @@
   class Vector3 extends ValueType {
     constructor(x = 0, y = 0, z = 0) {
       super();
+      if (arguments.length !== 0 && arguments.length !== 3) {
+        return createInCSharp(Vector3, arguments);
+      }
       this.x = x;
       this.y = y;
       this.z = z;
@@ -113,19 +125,28 @@
     static get left() { return new Vector3(-1, 0, 0); }
     static get forward() { return new Vector3(0, 0, -1); }
     static get backward() { return new Vector3(0, 0, 1); }
-    static unitX() { return new Vector3(1, 0, 0); }
-    static unitY() { return new Vector3(0, 1, 0); }
-    static unitZ() { return new Vector3(0, 0, 1); }
+    static get unitX() { return new Vector3(1, 0, 0); }
+    static get unitY() { return new Vector3(0, 1, 0); }
+    static get unitZ() { return new Vector3(0, 0, 1); }
     static lerp(a, b, t) { return a.add(b.subtract(a).scale(t)); }
     static dot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
     static cross(a, b) { return new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
     static distance(a, b) { return a.subtract(b).length(); }
+    static normalize(v) { const l = v.length() || 1; return new Vector3(v.x / l, v.y / l, v.z / l); }
     add(v) { return new Vector3(this.x + v.x, this.y + v.y, this.z + v.z); }
     subtract(v) { return new Vector3(this.x - v.x, this.y - v.y, this.z - v.z); }
     scale(s) { return new Vector3(this.x * s, this.y * s, this.z * s); }
     multiply(v) { return new Vector3(this.x * v.x, this.y * v.y, this.z * v.z); }
     length() { return Math.hypot(this.x, this.y, this.z); }
-    normalize() { const l = this.length() || 1; return this.scale(1 / l); }
+    normalize() {
+      const length = this.length();
+      if (length > 0) {
+        this.x /= length;
+        this.y /= length;
+        this.z /= length;
+      }
+      return length;
+    }
     clone() { return new Vector3(this.x, this.y, this.z); }
     toString() { return `(${this.x}, ${this.y}, ${this.z})`; }
     toFields() { return { x: this.x, y: this.y, z: this.z }; }
@@ -136,6 +157,9 @@
   class Vector4 extends ValueType {
     constructor(x = 0, y = 0, z = 0, w = 0) {
       super();
+      if (arguments.length !== 0 && arguments.length !== 4) {
+        return createInCSharp(Vector4, arguments);
+      }
       this.x = x;
       this.y = y;
       this.z = z;
@@ -151,6 +175,9 @@
   class Quaternion extends ValueType {
     constructor(x = 0, y = 0, z = 0, w = 1) {
       super();
+      if (arguments.length !== 0 && arguments.length !== 4) {
+        return createInCSharp(Quaternion, arguments);
+      }
       this.x = x;
       this.y = y;
       this.z = z;
@@ -168,9 +195,8 @@
         cy * cp * cr + sy * sp * sr);
     }
     static createFromAxisAngle(axis, angle) {
-      const n = axis.normalize();
       const s = Math.sin(angle * 0.5);
-      return new Quaternion(n.x * s, n.y * s, n.z * s, Math.cos(angle * 0.5));
+      return new Quaternion(axis.x * s, axis.y * s, axis.z * s, Math.cos(angle * 0.5));
     }
     multiply(q) {
       return new Quaternion(
@@ -186,9 +212,18 @@
   }
   Quaternion.csType = "Evergine.Mathematics.Quaternion";
 
+  // C#'s Math.Round, where Math.round would take 76.5 to 77.
+  function roundHalfToEven(value) {
+    const rounded = Math.round(value);
+    return rounded - value === 0.5 && rounded % 2 !== 0 ? rounded - 1 : rounded;
+  }
+
   class Color extends ValueType {
     constructor(r = 0, g = 0, b = 0, a = 255) {
       super();
+      if (arguments.length !== 0 && arguments.length !== 4 && arguments.length !== 3) {
+        return createInCSharp(Color, arguments);
+      }
       this.r = r;
       this.g = g;
       this.b = b;
@@ -200,7 +235,8 @@
       return new Color(n(0), n(2), n(4), h.length >= 8 ? n(6) : 255);
     }
     static lerp(a, b, t) {
-      const mix = (u, v) => Math.round(u + (v - u) * t);
+      const amount = Math.fround(t);
+      const mix = (u, v) => roundHalfToEven(Math.fround(u + Math.fround((v - u) * amount)));
       return new Color(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a));
     }
     clone() { return new Color(this.r, this.g, this.b, this.a); }
@@ -258,7 +294,7 @@
         return { $h: value[HANDLE] };
       }
       if (value instanceof ValueType) {
-        return { $s: value.constructor.csType, v: value.toFields() };
+        return { $s: value.constructor.csType, v: toWire(value.toFields()) };
       }
       if (Array.isArray(value)) {
         return value.map(toWire);
@@ -268,6 +304,9 @@
         out[key] = toWire(item);
       }
       return isStruct(value) ? { $s: value[TYPE_NAME], v: out } : out;
+    }
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      return { $n: String(value) };
     }
     return value;
   }
@@ -286,11 +325,14 @@
       return proxyFor(wire.$h, wire.$t);
     }
     if ("$s" in wire) {
-      const known = valueTypes.get(wire.$s);
+      const known = valueClass(wire.$s);
       return known ? known.fromFields(assign({}, wire.v)) : assign(Object.create(structPrototype(wire.$s)), wire.v);
     }
     if ("$type" in wire) {
       return type(wire.$type);
+    }
+    if ("$n" in wire) {
+      return Number(wire.$n);
     }
     return assign({}, wire);
   }
@@ -446,26 +488,38 @@
     prototype = {};
     Object.defineProperty(prototype, TYPE_NAME, { value: typeName });
     structPrototypes.set(typeName, prototype);
-    let description;
+    const description = describeStruct(typeName);
+    if (description) {
+      Object.defineProperty(prototype, NUMERIC_FIELDS, { value: description.numeric ? description.fields : null });
+      defineStructMembers(prototype, description);
+    }
+    return prototype;
+  }
+
+  function describeStruct(typeName) {
     try {
-      description = describe(typeName);
+      return describe(typeName);
     } catch (error) {
       if (!(error instanceof EvergineError)) {
         throw error;
       }
-      return prototype;
+      return null;
     }
+  }
+
+  // Leaves alone what the prototype already has: what one of the classes written here implements.
+  function defineStructMembers(prototype, description) {
     const fields = new Set(description.fields);
-    Object.defineProperty(prototype, NUMERIC_FIELDS, { value: description.numeric ? description.fields : null });
     for (const [name, kind] of Object.entries(description.members)) {
-      if (fields.has(name)) {
+      if (fields.has(name) || Object.hasOwn(prototype, name)) {
         continue;
       }
       if (kind === "m") {
         Object.defineProperty(prototype, name, {
           value(...args) {
-            const answer = invoke("CallOnValue", description.name, JSON.stringify(toWire(this)), name, callArgs(args));
-            assign(this, answer.self.v);
+            const sent = toWire(this);
+            const answer = invoke("CallOnValue", description.name, JSON.stringify(sent), name, callArgs(args));
+            assignChanges(this, sent.v, answer.self.v);
             return fromWire(answer.result);
           },
           writable: true,
@@ -480,7 +534,53 @@
         });
       }
     }
-    return prototype;
+  }
+
+  // C# holds most numbers with less precision than JavaScript, so one that comes back as C# rounded it did not change.
+  function assignChanges(target, sent, received) {
+    for (const [key, item] of Object.entries(received)) {
+      if (typeof item !== "number" || item !== Math.fround(sent[key])) {
+        target[key] = fromWire(item);
+      }
+    }
+  }
+
+  // One of the classes written here, with the C# members it does not implement. They are added the first time the
+  // script gets the class or a value of it, because only then is there a .NET to ask.
+  const completed = new Set();
+
+  function valueClass(typeName) {
+    const ValueClass = valueTypes.get(typeName);
+    if (!ValueClass || completed.has(typeName)) {
+      return ValueClass;
+    }
+    const description = describeStruct(typeName);
+    completed.add(typeName);
+    if (description) {
+      defineStructMembers(ValueClass.prototype, description);
+      defineStaticMembers(ValueClass, description);
+    }
+    return ValueClass;
+  }
+
+  function defineStaticMembers(ValueClass, description) {
+    for (const [name, kind] of Object.entries(description.statics)) {
+      if (Object.hasOwn(ValueClass, name)) {
+        continue;
+      }
+      if (kind === "m") {
+        Object.defineProperty(ValueClass, name, {
+          value: (...args) => fromWire(invoke("CallStatic", description.name, name, callArgs(args))),
+          writable: true,
+          configurable: true,
+        });
+      } else if (kind === "p") {
+        Object.defineProperty(ValueClass, name, {
+          get: () => fromWire(invoke("GetStatic", description.name, name)),
+          configurable: true,
+        });
+      }
+    }
   }
 
   // The prototype a class written here inherits when it extends an engine type: the C# members of an instance,
@@ -567,8 +667,9 @@
   // A constructor function for an engine type. `new T(args..., { init })` stands for C#'s
   // `new T(args...) { Init = ... }`: a trailing plain object is the initializer, never an argument.
   function type(typeName) {
-    if (valueTypes.has(typeName)) {
-      return valueTypes.get(typeName);
+    const known = valueClass(typeName);
+    if (known) {
+      return known;
     }
     const cached = types.get(typeName);
     if (cached) {

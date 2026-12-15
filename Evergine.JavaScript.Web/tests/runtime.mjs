@@ -10,6 +10,9 @@ const script = `${here}../wwwroot/evergine-javascript.js`;
 // How many times the script has called into .NET, for the tests that check a value stays in JavaScript.
 export const bridgeCalls = { count: 0 };
 
+// The methods JavaScriptBridge exports, for the tests that ask C# without going through the script's classes.
+export let bridge = null;
+
 function counted(bridge) {
   return new Proxy(bridge, {
     get(target, key) {
@@ -35,7 +38,7 @@ export async function startRuntime({ runMain }) {
   await globalThis.EvergineJS.connect({
     async getAssemblyExports(assemblyName) {
       const exports = await runtime.getAssemblyExports(assemblyName);
-      const bridge = counted(exports.Evergine.JavaScript.Web.JavaScriptBridge);
+      bridge = counted(exports.Evergine.JavaScript.Web.JavaScriptBridge);
       return { Evergine: { JavaScript: { Web: { JavaScriptBridge: bridge } } } };
     },
   });

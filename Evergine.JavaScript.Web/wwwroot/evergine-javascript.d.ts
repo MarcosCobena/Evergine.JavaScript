@@ -46,43 +46,112 @@ declare namespace EvergineJS {
   function on(kind: "error", listener: (info: { error: Error; where: string }) => void): void;
 }
 
-// Structs are values. Vector2, Vector3, Vector4, Quaternion and Color are classes written in JavaScript; any other
-// struct has its fields in JavaScript, and its constructors and methods are C#'s and run in .NET.
+// Structs are values. A struct has its fields in JavaScript, and its constructors and methods are C#'s and run in .NET.
+// Vector2, Vector3, Vector4, Quaternion and Color also have their most common operations written in JavaScript; the
+// README lists them.
 
 declare namespace Evergine.Mathematics {
   class Vector2 {
-    constructor(x?: number, y?: number);
+    constructor(); constructor(x: number, y: number); constructor(value: number);
     x: number; y: number;
     static readonly zero: Vector2; static readonly one: Vector2;
+    static lerp(a: Vector2, b: Vector2, t: number): Vector2;
+    static dot(a: Vector2, b: Vector2): number;
+    static distance(a: Vector2, b: Vector2): number;
+    static normalize(v: Vector2): Vector2;
+    static add(a: Vector2, b: Vector2): Vector2; static subtract(a: Vector2, b: Vector2): Vector2; static negate(v: Vector2): Vector2;
+    static multiply(a: Vector2, b: Vector2 | number): Vector2; static divide(a: Vector2, b: Vector2 | number): Vector2;
+    static min(a: Vector2, b: Vector2): Vector2; static max(a: Vector2, b: Vector2): Vector2; static abs(v: Vector2): Vector2;
+    static clamp(v: Vector2, min: Vector2, max: Vector2): Vector2; static clampMagnitude(v: Vector2, maxLength: number): Vector2;
+    static smoothStep(a: Vector2, b: Vector2, t: number): Vector2; static project(v: Vector2, onto: Vector2): Vector2;
+    static distanceSquared(a: Vector2, b: Vector2): number;
+    static transform(v: Vector2, by: Matrix4x4 | Quaternion): Vector2; static reflect(v: Vector2, normal: Vector2): Vector2;
+    static rotate(v: Vector2, angle: number): Vector2; static angle(from: Vector2, to: Vector2): number;
     add(v: Vector2): Vector2; subtract(v: Vector2): Vector2; scale(s: number): Vector2; length(): number; clone(): Vector2;
+    lengthSquared(): number;
+    /** Normalizes this vector, in place, and gives its previous length. */
+    normalize(): number;
+    static readonly [member: string]: any;
+    [member: string]: any;
   }
 
   class Vector3 {
-    constructor(x?: number, y?: number, z?: number);
+    constructor(); constructor(x: number, y: number, z: number); constructor(value: number); constructor(value: Vector2, z: number);
     x: number; y: number; z: number;
     static readonly zero: Vector3; static readonly one: Vector3;
     static readonly up: Vector3; static readonly down: Vector3; static readonly right: Vector3; static readonly left: Vector3;
     static readonly forward: Vector3; static readonly backward: Vector3;
+    static readonly unitX: Vector3; static readonly unitY: Vector3; static readonly unitZ: Vector3;
     static lerp(a: Vector3, b: Vector3, t: number): Vector3;
     static dot(a: Vector3, b: Vector3): number;
     static cross(a: Vector3, b: Vector3): Vector3;
     static distance(a: Vector3, b: Vector3): number;
+    static normalize(v: Vector3): Vector3;
+    static add(a: Vector3, b: Vector3): Vector3; static subtract(a: Vector3, b: Vector3): Vector3; static negate(v: Vector3): Vector3;
+    static multiply(a: Vector3, b: Vector3 | number): Vector3; static divide(a: Vector3, b: Vector3 | number): Vector3;
+    static min(a: Vector3, b: Vector3): Vector3; static max(a: Vector3, b: Vector3): Vector3; static abs(v: Vector3): Vector3;
+    static clamp(v: Vector3, min: Vector3, max: Vector3): Vector3; static clampMagnitude(v: Vector3, maxLength: number): Vector3;
+    static smoothStep(a: Vector3, b: Vector3, t: number): Vector3; static project(v: Vector3, onto: Vector3): Vector3;
+    static distanceSquared(a: Vector3, b: Vector3): number;
+    static transform(v: Vector3, by: Matrix4x4 | Quaternion): Vector3;
+    static transformNormal(normal: Vector3, matrix: Matrix4x4): Vector3; static transformCoordinate(v: Vector3, matrix: Matrix4x4): Vector3;
+    static reflect(v: Vector3, normal: Vector3): Vector3; static rotateAround(point: Vector3, pivot: Vector3, rotation: Quaternion): Vector3;
+    static angle(from: Vector3, to: Vector3): number; static signedAngle(from: Vector3, to: Vector3, axis: Vector3): number;
+    static smoothDamp(current: Vector3, target: Vector3, currentVelocity: Vector3, smoothTime: number, gameTime: number): EvergineJS.OutResult<Vector3, { currentVelocity: Vector3 }>;
     add(v: Vector3): Vector3; subtract(v: Vector3): Vector3; scale(s: number): Vector3; multiply(v: Vector3): Vector3;
-    length(): number; normalize(): Vector3; clone(): Vector3;
+    length(): number; clone(): Vector3;
+    lengthSquared(): number;
+    /** Normalizes this vector, in place, and gives its previous length. */
+    normalize(): number;
+    static readonly [member: string]: any;
+    [member: string]: any;
   }
 
   class Vector4 {
-    constructor(x?: number, y?: number, z?: number, w?: number);
+    constructor(); constructor(x: number, y: number, z: number, w: number); constructor(value: number);
+    constructor(value: Vector3, w: number); constructor(value: Vector2, z: number, w: number);
     x: number; y: number; z: number; w: number;
+    static readonly zero: Vector4; static readonly one: Vector4;
+    static lerp(a: Vector4, b: Vector4, t: number): Vector4;
+    static dot(a: Vector4, b: Vector4): number;
+    static distance(a: Vector4, b: Vector4): number;
+    static normalize(v: Vector4): Vector4;
+    static add(a: Vector4, b: Vector4): Vector4; static subtract(a: Vector4, b: Vector4): Vector4; static negate(v: Vector4): Vector4;
+    static multiply(a: Vector4, b: Vector4 | number): Vector4; static divide(a: Vector4, b: Vector4 | number): Vector4;
+    static min(a: Vector4, b: Vector4): Vector4; static max(a: Vector4, b: Vector4): Vector4; static abs(v: Vector4): Vector4;
+    static clamp(v: Vector4, min: Vector4, max: Vector4): Vector4; static clampMagnitude(v: Vector4, maxLength: number): Vector4;
+    static smoothStep(a: Vector4, b: Vector4, t: number): Vector4; static project(v: Vector4, onto: Vector4): Vector4;
+    static distanceSquared(a: Vector4, b: Vector4): number;
+    static transform(v: Vector2 | Vector3 | Vector4, by: Matrix4x4 | Quaternion): Vector4;
+    length(): number; lengthSquared(): number; clone(): Vector4;
+    /** Normalizes this vector, in place, and gives its previous length. */
+    normalize(): number;
+    static readonly [member: string]: any;
+    [member: string]: any;
   }
 
   class Quaternion {
-    constructor(x?: number, y?: number, z?: number, w?: number);
+    /** Without arguments, the identity. */
+    constructor(); constructor(x: number, y: number, z: number, w: number); constructor(vectorPart: Vector3, scalarPart: number);
     x: number; y: number; z: number; w: number;
     static readonly identity: Quaternion;
+    readonly isIdentity: boolean;
     static createFromYawPitchRoll(yaw: number, pitch: number, roll: number): Quaternion;
+    /** The axis has to be normalized. */
     static createFromAxisAngle(axis: Vector3, angle: number): Quaternion;
-    multiply(q: Quaternion): Quaternion;
+    static createFromEuler(euler: Vector3): Quaternion; static toEuler(q: Quaternion): Vector3;
+    static createFromTwoVectors(from: Vector3, to: Vector3): Quaternion; static createFromRotationMatrix(matrix: Matrix4x4): Quaternion;
+    static slerp(a: Quaternion, b: Quaternion, t: number): Quaternion; static lerp(a: Quaternion, b: Quaternion, t: number): Quaternion;
+    static inverse(q: Quaternion): Quaternion; static conjugate(q: Quaternion): Quaternion; static normalize(q: Quaternion): Quaternion;
+    static concatenate(a: Quaternion, b: Quaternion): Quaternion; static dot(a: Quaternion, b: Quaternion): number;
+    multiply(q: Quaternion): Quaternion; clone(): Quaternion;
+    length(): number; lengthSquared(): number;
+    /** Normalizes this quaternion, in place. */
+    normalize(): void;
+    /** Conjugates this quaternion, in place. */
+    conjugate(): void;
+    static readonly [member: string]: any;
+    [member: string]: any;
   }
 
   class Matrix4x4 {
@@ -105,14 +174,22 @@ declare namespace Evergine.Mathematics {
 declare namespace Evergine.Common.Graphics {
   class Color {
     /** Channels from 0 to 255. */
-    constructor(r?: number, g?: number, b?: number, a?: number);
+    constructor(); constructor(r: number, g: number, b: number, a?: number);
+    constructor(hex: string);
     r: number; g: number; b: number; a: number;
     static fromHex(hex: string): Color;
     static lerp(a: Color, b: Color, t: number): Color;
+    /** Every channel from 0 to 1. */
+    static fromHsv(h: number, s: number, v: number, a: number): Color; static fromHsl(h: number, s: number, l: number, a: number): Color;
     static readonly white: Color; static readonly black: Color; static readonly red: Color; static readonly green: Color;
     static readonly lime: Color; static readonly blue: Color; static readonly yellow: Color; static readonly cyan: Color;
     static readonly magenta: Color; static readonly gray: Color; static readonly orange: Color; static readonly purple: Color;
     static readonly cornflowerBlue: Color; static readonly transparent: Color;
+    readonly luminance: number;
+    toHexColorCode(): string; clone(): Color;
+    toVector3(): Evergine.Mathematics.Vector3; toVector4(): Evergine.Mathematics.Vector4;
+    static readonly [member: string]: any;
+    [member: string]: any;
   }
 
   interface RenderLayerDescription extends EvergineJS.EngineObject { }

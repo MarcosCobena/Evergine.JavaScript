@@ -27,7 +27,7 @@ class Orbit extends Behavior {
   update(seconds) {
     this.angle += seconds * this.speed;
     const position = new Vector3(Math.sin(this.angle) * this.radius, this.height, Math.cos(this.angle) * this.radius);
-    const forward = this.target.subtract(position).normalize();
+    const forward = Vector3.normalize(this.target.subtract(position));
 
     this.transform.position = position;
     this.transform.localRotation = new Vector3(Math.asin(forward.y), Math.atan2(-forward.x, -forward.z), 0);

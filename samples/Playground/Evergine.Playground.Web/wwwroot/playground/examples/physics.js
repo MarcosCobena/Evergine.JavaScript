@@ -120,7 +120,7 @@ function addTriangle(a, b, c) {
     [b, c] = [c, b];
     cross = cross.scale(-1);
   }
-  const normal = cross.scale(-1).normalize();
+  const normal = Vector3.normalize(cross.scale(-1));
   const height = (a.y + b.y + c.y) / 3;
   const kind = height < lake.level + 0.7 ? "sand" : normal.y < 0.82 ? "rock" : "grass";
   for (const position of [a, b, c]) {
@@ -190,7 +190,7 @@ for (const side of [1, -1]) {
 }
 
 // A jump on the way to the lake, pointing over the water.
-const toLake = new Vector3(lake.x - start.x, 0, lake.z - start.z).normalize();
+const toLake = Vector3.normalize(new Vector3(lake.x - start.x, 0, lake.z - start.z));
 const jumpFoot = new Vector3(lake.x, 0, lake.z).subtract(toLake.scale(lake.radius + 12));
 const jumpTop = new Vector3(lake.x, 0, lake.z).subtract(toLake.scale(lake.radius + 5.5));
 ramp("jump", onGround(jumpFoot.x, jumpFoot.z, -0.1), onGround(jumpTop.x, jumpTop.z, 2.4), 4);
@@ -436,7 +436,7 @@ class ChaseCamera extends Behavior {
     const ahead = rotate(carTransform.orientation, Vector3.backward);
     const flat = new Vector3(ahead.x, 0, ahead.z);
     if (flat.length() > 0.3) {
-      this.heading = flat.normalize();
+      this.heading = Vector3.normalize(flat);
     }
     return carTransform.position.subtract(this.heading.scale(9)).add(new Vector3(0, 3.5, 0));
   }
