@@ -156,8 +156,28 @@ scene.managers.entityManager.add(entity);
 
 A struct is a value, as in C#: reading `transform.position` gives a copy, and changing that copy changes nothing until it is assigned back. Assigning one to another variable, `const b = a`, shares the object, as with any JavaScript object: changing `b.x` changes `a.x`. It is copied when it crosses into C#.
 
-- `Vector2`, `Vector3`, `Vector4` and `Quaternion`, in `Evergine.Mathematics`, and `Color`, in `Evergine.Common.Graphics`, are classes written in JavaScript, so the arithmetic a script does every frame never leaves JavaScript: `a.add(b)`, `v.scale(2)`, `v.normalize()`, `Vector3.up`, `Color.lerp(a, b, t)`... They have what `evergine-javascript.d.ts` declares, not every member of the C# struct.
-- Any other struct, such as `Matrix4x4` or `BoundingBox`, is a JavaScript object with its fields. Reading or writing a field stays in JavaScript; everything else is C#'s own and runs in .NET on a copy of the value: constructors, static members and methods. A method that changes the value, such as `matrix.invert()`, changes it in JavaScript too, as it would a C# variable.
+A struct, such as `Matrix4x4` or `BoundingBox`, is a JavaScript object with its fields. Reading or writing a field stays in JavaScript; everything else is C#'s own and runs in .NET on a copy of the value: constructors, static members and methods. A method that changes the value, such as `matrix.invert()`, changes it in JavaScript too, as it would a C# variable.
+
+`Vector2`, `Vector3`, `Vector4` and `Quaternion`, in `Evergine.Mathematics`, and `Color`, in `Evergine.Common.Graphics`, have their whole C# API too, but the operations below are written in JavaScript, so the arithmetic a script does every frame does not leave it. Any other member, such as `Vector3.transform(v, matrix)`, is a call into .NET, far slower: avoid making hundreds of them per frame.
+
+| Type | Written in JavaScript |
+| --- | --- |
+| `Vector2` | `zero`, `one`, `add`, `subtract`, `scale`, `length`, `clone` |
+| `Vector3` | `zero`, `one`, `up`, `down`, `right`, `left`, `forward`, `backward`, `unitX`, `unitY`, `unitZ`, `lerp`, `dot`, `cross`, `distance`, `normalize`, `add`, `subtract`, `scale`, `multiply`, `length`, `clone` |
+| `Vector4` | `clone` |
+| `Quaternion` | `identity`, `createFromYawPitchRoll`, `createFromAxisAngle`, `multiply`, `clone` |
+| `Color` | `fromHex`, `lerp`, `clone` and the colors `white`, `black`, `red`, `green`, `lime`, `blue`, `yellow`, `cyan`, `magenta`, `gray`, `orange`, `purple`, `cornflowerBlue`, `transparent` |
+
+So are their constructors without arguments or with one per component, the last one optional in `Color`. Any other, such as `new Vector3(2)`, `new Vector4(vector3, 1)` or `new Color("#ff8000")`, is C#'s.
+
+They behave as in C#: `v.normalize()` changes `v` and returns its previous length, and `Vector3.normalize(v)` returns a new vector. The differences are:
+
+- `add`, `subtract`, `scale`, `multiply` and `clone` on an instance do not exist in C#, where the first four are operators. They return a new value. `toString` writes the value in a format of its own.
+- `new Quaternion()` is the identity, not four zeros.
+- `Quaternion.createFromAxisAngle` normalizes the axis; C# expects it normalized.
+- `Color.lerp` rounds each channel; C# drops its decimals.
+
+Some of C# is out of reach for every struct: operators and indexers; overloads that take pointers; and overloads that fill an array they are given, which C# does on a copy. A single whole number, as in `new Color(128)`, is taken for a packed color, not for a gray.
 
 ### Components and behaviors written in JavaScript
 

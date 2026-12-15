@@ -129,3 +129,105 @@ test("a struct goes back to C# as it came", () => {
   other.limits = gadget.limits;
   assert.deepEqual({ ...other.limits }, { min: 0, max: 0 });
 });
+
+test("a static method a common struct has only in C# runs there", () => {
+  const matrix = Matrix4x4.createScale(new Vector3(2, 2, 2));
+  assert.deepEqual(Vector3.transform(new Vector3(1, 0, 0), matrix), new Vector3(2, 0, 0));
+});
+
+test("a static property a common struct has only in C# is read there", () => {
+  assert.deepEqual(Vector4.unitW, new Vector4(0, 0, 0, 1));
+});
+
+test("a color a script has no name for in JavaScript is C#'s", () => {
+  assert.deepEqual(Color.tomato, new Color(255, 99, 71));
+});
+
+test("an instance method a common struct has only in C# runs there", () => {
+  assert.equal(new Vector3(1, 2, 3).lengthSquared(), 14);
+});
+
+test("an instance property a common struct has only in C# is read there", () => {
+  assert.equal(new Quaternion(0, 0, 0, 1).isIdentity, true);
+});
+
+test("a common struct that comes from C# has its C# members too", () => {
+  const gadget = new Gadget({ corner: new Vector4(1, 2, 3, 4) });
+  assert.equal(gadget.corner.lengthSquared(), 30);
+});
+
+test("a C# method that changes a common struct changes it in JavaScript", () => {
+  const quaternion = new Quaternion(1, 2, 3, 4);
+  quaternion.conjugate();
+  assert.deepEqual(quaternion, new Quaternion(-1, -2, -3, 4));
+});
+
+test("a C# method that does not change a common struct leaves its numbers as they were", () => {
+  const vector = new Vector3(0.1, 0.2, 0.3);
+  vector.lengthSquared();
+  assert.deepEqual(vector, new Vector3(0.1, 0.2, 0.3));
+});
+
+test("a C# method with a ref parameter gives it back by name", () => {
+  const { result, currentVelocity } = Vector3.smoothDamp(Vector3.zero, Vector3.one, Vector3.zero, 1, 0.1);
+  assert.ok(result.x > 0 && result.x < 1);
+  assert.ok(currentVelocity.x > 0);
+});
+
+test("normalize changes the vector and gives its previous length, as in C#", () => {
+  const vector = new Vector3(0, 3, 4);
+  assert.equal(vector.normalize(), 5);
+  assert.deepEqual(vector, new Vector3(0, 3 / 5, 4 / 5));
+});
+
+test("normalizing a zero vector leaves it as it was", () => {
+  const vector = new Vector3(0, 0, 0);
+  assert.equal(vector.normalize(), 0);
+  assert.deepEqual(vector, new Vector3(0, 0, 0));
+});
+
+test("the static normalize gives a new vector and leaves its argument as it was", () => {
+  const vector = new Vector3(0, 0, 2);
+  assert.deepEqual(Vector3.normalize(vector), new Vector3(0, 0, 1));
+  assert.deepEqual(vector, new Vector3(0, 0, 2));
+});
+
+test("normalizing a Vector3 stays in JavaScript", () => {
+  const vector = new Vector3(0, 3, 4);
+  const before = bridgeCalls.count;
+  Vector3.normalize(vector);
+  vector.normalize();
+  assert.equal(bridgeCalls.count, before);
+});
+
+test("creating a quaternion from an axis does not change the axis", () => {
+  const axis = new Vector3(0, 2, 0);
+  Quaternion.createFromAxisAngle(axis, 1);
+  assert.deepEqual(axis, new Vector3(0, 2, 0));
+});
+
+test("the unit vectors are properties, as in C#", () => {
+  assert.deepEqual(Vector3.unitY, new Vector3(0, 1, 0));
+});
+
+test("a common struct is created with one value for every component, as in C#", () => {
+  assert.deepEqual(new Vector3(2), new Vector3(2, 2, 2));
+});
+
+test("a common struct is created from a smaller one, as in C#", () => {
+  assert.deepEqual(new Vector4(new Vector3(1, 2, 3), 4), new Vector4(1, 2, 3, 4));
+});
+
+test("a Color is created from a hexadecimal code, as in C#", () => {
+  assert.deepEqual(new Color("#ff8000"), new Color(255, 128, 0));
+});
+
+test("creating a common struct with arguments no C# constructor takes throws", () => {
+  assert.throws(() => new Vector3(1, 2), { name: "EvergineError" });
+});
+
+test("a common struct without arguments is created in JavaScript", () => {
+  const before = bridgeCalls.count;
+  assert.deepEqual({ ...new Quaternion() }, { x: 0, y: 0, z: 0, w: 1 });
+  assert.equal(bridgeCalls.count, before);
+});
