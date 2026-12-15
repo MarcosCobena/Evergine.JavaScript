@@ -294,7 +294,7 @@
         return { $h: value[HANDLE] };
       }
       if (value instanceof ValueType) {
-        return { $s: value.constructor.csType, v: value.toFields() };
+        return { $s: value.constructor.csType, v: toWire(value.toFields()) };
       }
       if (Array.isArray(value)) {
         return value.map(toWire);
@@ -304,6 +304,9 @@
         out[key] = toWire(item);
       }
       return isStruct(value) ? { $s: value[TYPE_NAME], v: out } : out;
+    }
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      return { $n: String(value) };
     }
     return value;
   }
@@ -327,6 +330,9 @@
     }
     if ("$type" in wire) {
       return type(wire.$type);
+    }
+    if ("$n" in wire) {
+      return Number(wire.$n);
     }
     return assign({}, wire);
   }

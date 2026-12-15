@@ -17,10 +17,11 @@ namespace Evergine.JavaScript
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The wire format has four special shapes. A reference type travels as <c>{ "$h": handle, "$t": type }</c>,
+    /// The wire format has five special shapes. A reference type travels as <c>{ "$h": handle, "$t": type }</c>,
     /// so the script holds a number rather than a copy. A struct travels as <c>{ "$s": type, "v": fields }</c>,
     /// by value, exactly as C# copies it. A type travels as <c>{ "$type": name }</c>, which is how a script
-    /// writes <c>FindComponent&lt;Transform3D&gt;()</c>. Everything else is plain JSON.
+    /// writes <c>FindComponent&lt;Transform3D&gt;()</c>. A number JSON cannot write travels as
+    /// <c>{ "$n": "NaN" }</c>, <c>"Infinity"</c> or <c>"-Infinity"</c>. Everything else is plain JSON.
     /// </para>
     /// <para>
     /// Structs are read and written through their public fields rather than through the converters in
@@ -162,7 +163,9 @@ namespace Evergine.JavaScript
             if (IsNumber(valueType))
             {
                 double number = System.Convert.ToDouble(value, CultureInfo.InvariantCulture);
-                return double.IsFinite(number) ? JsonValue.Create(number) : null;
+                return double.IsFinite(number)
+                    ? JsonValue.Create(number)
+                    : new JsonObject { ["$n"] = number.ToString(CultureInfo.InvariantCulture) };
             }
 
             if (valueType.IsPrimitive)
@@ -528,6 +531,8 @@ namespace Evergine.JavaScript
                     return $"a {type.GetString()}";
                 case JsonValueKind.Object when json.TryGetProperty("$type", out JsonElement _):
                     return "a type";
+                case JsonValueKind.Object when json.TryGetProperty("$n", out JsonElement number):
+                    return number.GetString();
                 case JsonValueKind.Object:
                     return "an object";
                 case JsonValueKind.Array:
@@ -730,6 +735,12 @@ namespace Evergine.JavaScript
                 value = type;
                 score = Good;
                 return target == typeof(Type) || target == typeof(object);
+            }
+
+            if (json.TryGetProperty("$n", out JsonElement number))
+            {
+                return (target == typeof(float) || target == typeof(double) || target == typeof(object))
+                    && TryNumber(double.Parse(number.GetString(), CultureInfo.InvariantCulture), target, out value, out score);
             }
 
             if (json.TryGetProperty("$s", out JsonElement structName))

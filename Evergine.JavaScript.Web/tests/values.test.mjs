@@ -231,3 +231,25 @@ test("a common struct without arguments is created in JavaScript", () => {
   assert.deepEqual({ ...new Quaternion() }, { x: 0, y: 0, z: 0, w: 1 });
   assert.equal(bridgeCalls.count, before);
 });
+
+test("a C# method that leaves a common struct without a number gives NaN", () => {
+  const quaternion = new Quaternion(0, 0, 0, 0);
+  quaternion.normalize();
+  assert.deepEqual({ ...quaternion }, { x: NaN, y: NaN, z: NaN, w: NaN });
+});
+
+test("a common struct C# gives with infinite components keeps them", () => {
+  assert.deepEqual({ ...Vector2.divide(new Vector2(1, -1), 0) }, { x: Infinity, y: -Infinity });
+});
+
+test("a number that is not finite comes from C# as it is", () => {
+  assert.equal(new Vector3(1e30, 0, 0).lengthSquared(), Infinity);
+});
+
+test("a common struct with components that are not finite goes to C# as it is", () => {
+  assert.deepEqual({ ...Vector3.negate(new Vector3(NaN, Infinity, 1)) }, { x: NaN, y: -Infinity, z: -1 });
+});
+
+test("a number that is not finite does not fit a C# whole number", () => {
+  assert.throws(() => new Gadget().tryHalf(Infinity), { name: "EvergineError" });
+});
