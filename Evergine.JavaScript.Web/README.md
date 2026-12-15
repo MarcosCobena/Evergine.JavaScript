@@ -174,8 +174,7 @@ They behave as in C#: `v.normalize()` changes `v` and returns its previous lengt
 
 - `add`, `subtract`, `scale`, `multiply` and `clone` on an instance do not exist in C#, where the first four are operators. They return a new value. `toString` writes the value in a format of its own.
 - `new Quaternion()` is the identity, not four zeros.
-- `Quaternion.createFromAxisAngle` normalizes the axis; C# expects it normalized.
-- `Color.lerp` rounds each channel; C# drops its decimals.
+- `Color.lerp` with an amount below 0 or above 1 may give channels out of range, which are clamped when the color crosses into C#; in C# they overflow the byte.
 
 Some of C# is out of reach for every struct: operators and indexers; overloads that take pointers; and overloads that fill an array they are given, which C# does on a copy. A single whole number, as in `new Color(128)`, is taken for a packed color, not for a gray.
 

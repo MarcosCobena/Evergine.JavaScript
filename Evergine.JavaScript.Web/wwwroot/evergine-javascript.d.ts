@@ -137,6 +137,7 @@ declare namespace Evergine.Mathematics {
     static readonly identity: Quaternion;
     readonly isIdentity: boolean;
     static createFromYawPitchRoll(yaw: number, pitch: number, roll: number): Quaternion;
+    /** The axis has to be normalized. */
     static createFromAxisAngle(axis: Vector3, angle: number): Quaternion;
     static createFromEuler(euler: Vector3): Quaternion; static toEuler(q: Quaternion): Vector3;
     static createFromTwoVectors(from: Vector3, to: Vector3): Quaternion; static createFromRotationMatrix(matrix: Matrix4x4): Quaternion;

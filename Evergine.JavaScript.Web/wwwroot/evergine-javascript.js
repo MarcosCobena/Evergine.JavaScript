@@ -195,9 +195,8 @@
         cy * cp * cr + sy * sp * sr);
     }
     static createFromAxisAngle(axis, angle) {
-      const n = Vector3.normalize(axis);
       const s = Math.sin(angle * 0.5);
-      return new Quaternion(n.x * s, n.y * s, n.z * s, Math.cos(angle * 0.5));
+      return new Quaternion(axis.x * s, axis.y * s, axis.z * s, Math.cos(angle * 0.5));
     }
     multiply(q) {
       return new Quaternion(
@@ -212,6 +211,12 @@
     static fromFields(f) { return new Quaternion(f.x, f.y, f.z, f.w); }
   }
   Quaternion.csType = "Evergine.Mathematics.Quaternion";
+
+  // C#'s Math.Round, where Math.round would take 76.5 to 77.
+  function roundHalfToEven(value) {
+    const rounded = Math.round(value);
+    return rounded - value === 0.5 && rounded % 2 !== 0 ? rounded - 1 : rounded;
+  }
 
   class Color extends ValueType {
     constructor(r = 0, g = 0, b = 0, a = 255) {
@@ -230,7 +235,8 @@
       return new Color(n(0), n(2), n(4), h.length >= 8 ? n(6) : 255);
     }
     static lerp(a, b, t) {
-      const mix = (u, v) => Math.round(u + (v - u) * t);
+      const amount = Math.fround(t);
+      const mix = (u, v) => roundHalfToEven(Math.fround(u + Math.fround((v - u) * amount)));
       return new Color(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a));
     }
     clone() { return new Color(this.r, this.g, this.b, this.a); }

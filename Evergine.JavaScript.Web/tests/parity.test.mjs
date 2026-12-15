@@ -33,12 +33,12 @@ function getStatic(Type, member) {
   return answer(bridge.GetStatic(Type.csType, member));
 }
 
-function assertSame(actual, expected, tolerance = TOLERANCE) {
+function assertSame(actual, expected) {
   const ours = typeof actual === "number" ? { number: actual } : { ...actual };
   const theirs = typeof expected === "number" ? { number: expected } : expected.v;
   assert.deepEqual(Object.keys(ours), Object.keys(theirs));
   for (const [key, value] of Object.entries(ours)) {
-    assert.ok(Math.abs(value - theirs[key]) <= tolerance, `${key}: ${value} in JavaScript, ${theirs[key]} in C#`);
+    assert.ok(Math.abs(value - theirs[key]) <= TOLERANCE, `${key}: ${value} in JavaScript, ${theirs[key]} in C#`);
   }
 }
 
@@ -64,8 +64,6 @@ const b3 = new Vector3(4, 0.25, -7);
 const p = new Quaternion(0.1, 0.2, 0.3, 0.9);
 const q = new Quaternion(0.4, -0.2, 0.1, 0.8);
 
-const unitAxis = new Vector3(0.6, 0, -0.8);
-
 const operations = [
   ["Vector2.add", () => a2.add(b2), () => callStatic(Vector2, "add", a2, b2)],
   ["Vector2.subtract", () => a2.subtract(b2), () => callStatic(Vector2, "subtract", a2, b2)],
@@ -87,8 +85,8 @@ const operations = [
   ["Quaternion.multiply", () => p.multiply(q), () => callStatic(Quaternion, "multiply", p, q)],
   ["Quaternion.createFromYawPitchRoll", () => Quaternion.createFromYawPitchRoll(0.3, 0.5, 0.7),
     () => callStatic(Quaternion, "createFromYawPitchRoll", 0.3, 0.5, 0.7)],
-  ["Quaternion.createFromAxisAngle with a unit axis", () => Quaternion.createFromAxisAngle(unitAxis, 1.2),
-    () => callStatic(Quaternion, "createFromAxisAngle", unitAxis, 1.2)],
+  ["Quaternion.createFromAxisAngle", () => Quaternion.createFromAxisAngle(a3, 1.2),
+    () => callStatic(Quaternion, "createFromAxisAngle", a3, 1.2)],
   ["Color.fromHex", () => Color.fromHex("#11223344"), () => callStatic(Color, "fromHex", "#11223344")],
 ];
 for (const [name, inJavaScript, inCSharp] of operations) {
@@ -97,9 +95,11 @@ for (const [name, inJavaScript, inCSharp] of operations) {
   });
 }
 
-// C# drops the decimals of each channel, where JavaScript rounds them.
-test("Color.lerp gives what C# gives, but for the rounding", () => {
+// Many amounts, because colors differ only where a channel falls halfway between two values.
+test("Color.lerp gives what C# gives", () => {
   const from = new Color(0, 10, 255);
-  const to = new Color(255, 255, 0, 0);
-  assertSame(Color.lerp(from, to, 0.3), callStatic(Color, "lerp", from, to, 0.3), 1);
+  const to = new Color(255, 201, 0, 100);
+  for (let step = 0; step <= 100; step++) {
+    assertSame(Color.lerp(from, to, step / 100), callStatic(Color, "lerp", from, to, step / 100));
+  }
 });
